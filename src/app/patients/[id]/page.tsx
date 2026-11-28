@@ -194,17 +194,17 @@ function TrendChart({ lines }: { lines: { color: string; unit: string; points: C
   );
 }
 
-function Section({ title, defaultOpen = true, children }: any) {
+function Section({ title, defaultOpen = true, printHidden = false, children }: any) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="mt-8">
+    <section className={printHidden ? "mt-8 print:hidden" : "mt-8"}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
         className="flex w-full items-center justify-between text-left"
       >
         <h2 className="text-lg font-semibold">{title}</h2>
-        <span className="text-sm opacity-60">{open ? "▾ Hide" : "▸ Show"}</span>
+        <span className="ext-sm text-slate-500 print:hidden">{open ? "▾ Hide" : "▸ Show"}</span>
       </button>
       {open && children}
     </section>
@@ -386,8 +386,8 @@ const tiles = [
 
   return (
     <main className="mx-auto max-w-5xl p-8">
-      <div className="sticky top-0 z-10 -mx-8 border-b border-slate-200 bg-white px-8 pb-4 pt-4">
-        <Link href="/" className="mb-2 inline-block text-sm underline">
+      <div className="sticky top-0 z-10 -mx-8 border-b border-slate-200 bg-white px-8 pb-4 pt-4 print:static print:border-none">
+        <Link href="/" className="mb-2 inline-block text-sm underline print:hidden">
           ← Back to patients
         </Link>
         <div className="flex items-start justify-between">
@@ -403,13 +403,13 @@ const tiles = [
   </p>
 )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 print:hidden">
   <a href={`/patients/${id}/order`} className="rounded-lg bg-mist-600 px-4 py-2 text-white hover:bg-mist-700">New order</a>
   <Link href={`/patients/${id}/edit`} className="rounded-lg bg-white px-4 py-2 text-slate-700 ring-1 ring-slate-300 hover:bg-mist-50">Edit</Link>
 </div>
         </div>
         {realAllergies.length > 0 && (
-          <div className="mt-4 rounded-lg border-l-4 border-red-600 bg-red-50 px-4 py-3 text-red-800">
+          <div className="mt-4 rounded-lg border-l-4 border-red-600 bg-red-50 px-4 py-3 text-red-800 print:border-2 print:border-black print:bg-white print:text-black">
             <strong>⚠ Allergies:</strong>{" "}
             {realAllergies.map(allergyLabel).join(" · ")}
           </div>
@@ -426,7 +426,7 @@ const tiles = [
   </div>
 )}
       </div>
-      <Section title="Vitals">
+      <Section title="Vitals" printHidden>
   <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
     {tiles.map((t) => (
       <div key={t.label} onClick={() => setOpenVital(openVital === t.key ? null : t.key)} className="cursor-pointer rounded-lg border border-slate-200 bg-white p-3 shadow-sm hover:bg-mist-50">
@@ -464,7 +464,7 @@ const tiles = [
   </div>
 )}
 </Section>
-      <Section title="Past visits">
+      <Section title="Past visits" printHidden>
   {encounters.length === 0 && (
     <p className="text-slate-600">No visits on file.</p>
   )}
@@ -489,7 +489,7 @@ const tiles = [
     ))}
   </ul>
 </Section>
-<Section title="Conditions">
+<Section title="Conditions" printHidden>
     {visibleConditions.length === 0 ? (
     <p className="mt-2 text-slate-600">No active conditions on file.</p>
   ) : (
@@ -506,7 +506,7 @@ const tiles = [
   )}
 </Section>
 
-<Section title="Medications">
+<Section title="Medications" printHidden>
     {activeMeds.length === 0 ? (
     <p className="mt-2 text-slate-600">No active medications.</p>
   ) : (
@@ -546,22 +546,22 @@ const tiles = [
         <table className="mt-3 w-full border-collapse text-sm">
           <thead>
             <tr>
-              <th className="border border-slate-200 px-2 py-1 text-left">Medication</th>
-              <th className="border border-slate-200 px-2 py-1">Morning</th>
-              <th className="border border-slate-200 px-2 py-1">Noon</th>
-              <th className="border border-slate-200 px-2 py-1">Evening</th>
-              <th className="border border-slate-200 px-2 py-1">Bedtime</th>
+              <th className="border border-slate-200 px-2 py-1 print:border-slate-500 text-left">Medication</th>
+              <th className="border border-slate-200 px-2 py-1 print:border-slate-500">Morning</th>
+              <th className="border border-slate-200 px-2 py-1 print:border-slate-500">Noon</th>
+              <th className="border border-slate-200 px-2 py-1 print:border-slate-500">Evening</th>
+              <th className="border border-slate-200 px-2 py-1 print:border-slate-500">Bedtime</th>
             </tr>
           </thead>
           <tbody>
             {gridMeds.map((m) => (
               <tr key={m.id}>
-                <td className="border border-slate-200 px-2 py-1">
+                <td className="border border-slate-200 px-2 py-1 print:border-slate-500">
                   {medLabel(m)}
                   {m.reasonCode?.[0]?.text && <span className="block text-xs text-slate-600">{m.reasonCode[0].text}</span>}
                 </td>
                 {DAY_SLOTS.map((s) => (
-                  <td key={s} className="border border-slate-200 px-2 py-1 text-center">{medWhen(m).includes(s) ? medDose(m) : ""}</td>
+                  <td key={s} className="border border-slate-200 px-2 py-1 print:border-slate-500 text-center">{medWhen(m).includes(s) ? medDose(m) : ""}</td>
                 ))}
               </tr>
             ))}
@@ -592,7 +592,7 @@ const tiles = [
   )}
 </Section>
 
-<Section title="Medication history" defaultOpen={false}>
+<Section title="Medication history" defaultOpen={false} printHidden>
   {medRequests.length === 0 ? (
     <p className="mt-2 text-slate-600">No medication history.</p>
   ) : (
@@ -614,6 +614,9 @@ const tiles = [
     </ul>
   )}
 </Section>
+<p className="mt-6 hidden text-sm print:block">
+  Prepared from your medication list — confirm with your pharmacist.
+</p>
 </main>
   );
 }

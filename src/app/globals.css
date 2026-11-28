@@ -25,3 +25,9 @@ body {
   color: var(--foreground);
   font-family: var(--font-inter), Arial, sans-serif;
 }
+
+@media print {
+  body {
+    background: white;
+  }
+}
