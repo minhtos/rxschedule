@@ -2,7 +2,23 @@
 
 import { Suspense, use, useEffect, useState } from "react";
 import Link from "next/link";
-import { findMedAllergyConflict } from "@/lib/allergy";
+import { findMedAllergyConflict, type AllergyConflict } from "@/lib/allergy";
+
+function AllergyBadge({ conflict }: { conflict: AllergyConflict | null }) {
+  if (!conflict) return null;
+  if (conflict.level === "advisory") {
+    return (
+      <span className="ml-2 inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-800 print:border-black print:bg-white print:text-black">
+        Cross-reactivity advisory: {conflict.allergen}
+      </span>
+    );
+  }
+  return (
+    <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
+      Allergy conflict: {conflict.allergen}
+    </span>
+  );
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRes = Record<string, any>;
@@ -80,7 +96,17 @@ function medLabel(m: any): string {
 }
 
 function medSig(m: any): string {
-  return m?.dosageInstruction?.[0]?.text ?? "";
+  const di = m?.dosageInstruction?.[0];
+  const text = di?.text ?? "";
+  const extra =
+    di?.additionalInstruction?.[0]?.text ??
+    di?.additionalInstruction?.[0]?.coding?.[0]?.display ??
+    "";
+  if (!text) return extra;
+  if (extra && !text.toLowerCase().includes(extra.toLowerCase().split(" (")[0])) {
+    return `${text} — ${extra}`;
+  }
+  return text;
 }
 
 function medOverrideNote(m: any): string {
@@ -713,7 +739,7 @@ const tiles = [
         ) : (
           <ul className="mt-4 space-y-2">
             {activeMeds.map((m) => {
-              const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+              const conflict = findMedAllergyConflict(medLabel(m), realAllergies);
               const overrideNote = medOverrideNote(m);
               return (
                 <li
@@ -722,11 +748,7 @@ const tiles = [
                 >
                   <div className="text-sm font-medium text-mist-900">
                     {medLabel(m)}
-                    {conflictName && (
-                      <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
-                        Allergy conflict: {conflictName}
-                      </span>
-                    )}
+                    <AllergyBadge conflict={conflict} />
                   </div>
                   {medSig(m) && (
                     <div className="mt-0.5 text-sm text-slate-600">{medSig(m)}</div>
@@ -796,7 +818,7 @@ const tiles = [
                   </thead>
                   <tbody>
                     {gridMeds.map((m) => {
-                      const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+                      const conflict = findMedAllergyConflict(medLabel(m), realAllergies);
                       return (
                         <tr
                           key={m.id}
@@ -804,14 +826,15 @@ const tiles = [
                         >
                           <td className="border border-slate-200 px-3 py-2.5 text-slate-900 print:border-slate-500 print:px-2 print:py-1 print:text-black">
                             <span className="font-medium print:font-normal">{medLabel(m)}</span>
-                            {conflictName && (
-                              <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
-                                Allergy conflict: {conflictName}
-                              </span>
-                            )}
+                            <AllergyBadge conflict={conflict} />
                             {m.reasonCode?.[0]?.text && (
                               <span className="block text-xs text-slate-600">
                                 {m.reasonCode[0].text}
+                              </span>
+                            )}
+                            {m.dosageInstruction?.[0]?.additionalInstruction?.[0]?.text && (
+                              <span className="block text-xs text-slate-600">
+                                {m.dosageInstruction[0].additionalInstruction[0].text}
                               </span>
                             )}
                           </td>
@@ -835,15 +858,11 @@ const tiles = [
                 <p className="text-sm font-semibold text-mist-900 print:text-black">Weekly</p>
                 <ul className="mt-1 space-y-1 text-sm text-slate-700 print:text-black">
                   {weeklyMeds.map((m) => {
-                    const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+                    const conflict = findMedAllergyConflict(medLabel(m), realAllergies);
                     return (
                       <li key={m.id}>
                         {medLabel(m)}
-                        {conflictName && (
-                          <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
-                            Allergy conflict: {conflictName}
-                          </span>
-                        )}{" "}
+                        <AllergyBadge conflict={conflict} />{" "}
                         —{" "}
                         {(medTiming(m)?.dayOfWeek ?? [])
                           .map((d: string) => DAY_NAMES[d] ?? d)
@@ -862,15 +881,11 @@ const tiles = [
                 </p>
                 <ul className="mt-1 space-y-1 text-sm text-slate-700 print:text-black">
                   {prnMeds.map((m) => {
-                    const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+                    const conflict = findMedAllergyConflict(medLabel(m), realAllergies);
                     return (
                       <li key={m.id}>
                         {medLabel(m)}
-                        {conflictName && (
-                          <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
-                            Allergy conflict: {conflictName}
-                          </span>
-                        )}
+                        <AllergyBadge conflict={conflict} />
                         {medSig(m) ? ` — ${medSig(m)}` : ""}
                       </li>
                     );
@@ -885,15 +900,11 @@ const tiles = [
                 </p>
                 <ul className="mt-1 space-y-1 text-sm text-slate-700 print:text-black">
                   {otherMeds.map((m) => {
-                    const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+                    const conflict = findMedAllergyConflict(medLabel(m), realAllergies);
                     return (
                       <li key={m.id}>
                         {medLabel(m)}
-                        {conflictName && (
-                          <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
-                            Allergy conflict: {conflictName}
-                          </span>
-                        )}
+                        <AllergyBadge conflict={conflict} />
                         {medSig(m) ? ` — ${medSig(m)}` : ""}
                       </li>
                     );

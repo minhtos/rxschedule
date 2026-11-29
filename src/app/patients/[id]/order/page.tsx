@@ -86,7 +86,7 @@ function sigPreview(d: OrderDraft): string {
   return `${take} ${when}${mod}.`;
 }
 
-const MEAL_CODES: Record<string, string> = { "with meals": "C", "before meals": "AC", "on an empty stomach": "AC" };
+const MEAL_CODES: Record<string, string> = { "with meals": "C", "before meals": "AC" };
 
 function buildRepeat(d: OrderDraft) {
   const intervalH = /^Q(\d+)H$/.exec(d.frequency || "")?.[1];
@@ -118,6 +118,22 @@ function buildMedicationRequest(d: OrderDraft, patientId: string) {
     dosageInstruction: [
       {
         text: sigPreview(d),
+        ...(d.modifier === "on an empty stomach"
+          ? {
+              additionalInstruction: [
+                {
+                  coding: [
+                    {
+                      system: "http://snomed.info/sct",
+                      code: "422327006",
+                      display: "On an empty stomach",
+                    },
+                  ],
+                  text: "On an empty stomach (1 hour before or 2 hours after a meal)",
+                },
+              ],
+            }
+          : {}),
         timing: { repeat: buildRepeat(d) },
         ...(d.frequency === "PRN" ? { asNeededBoolean: true } : {}),
         route: { text: d.route },
@@ -697,16 +713,49 @@ const canSubmit = allergyRuleMet && !submitting;
               )}
 
               {allergyHit && (
-                <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50/75 p-4">
-                  <p className="text-sm font-semibold text-rose-900">
-                    ⚠ ALLERGY ALERT — {allergyLabelA(allergyHit.allergy)}
-                    {allergyReaction(allergyHit.allergy) ? ` (${allergyReaction(allergyHit.allergy)})` : ""}
+                <div
+                  className={
+                    allergyHit.level === "advisory"
+                      ? "mt-4 rounded-xl border border-amber-200 bg-amber-50/75 p-4"
+                      : "mt-4 rounded-xl border border-rose-200 bg-rose-50/75 p-4"
+                  }
+                >
+                  <p
+                    className={
+                      allergyHit.level === "advisory"
+                        ? "text-sm font-semibold text-amber-950"
+                        : "text-sm font-semibold text-rose-900"
+                    }
+                  >
+                    {allergyHit.level === "advisory"
+                      ? "⚠ CROSS-REACTIVITY ADVISORY"
+                      : "⚠ ALLERGY ALERT"}{" "}
+                    — {allergyLabelA(allergyHit.allergy)}
+                    {allergyReaction(allergyHit.allergy)
+                      ? ` (${allergyReaction(allergyHit.allergy)})`
+                      : ""}
                   </p>
-                  <p className="mt-0.5 text-xs text-rose-700">
-                    Cross-reactivity: {allergyHit.ingredient.charAt(0).toUpperCase() + allergyHit.ingredient.slice(1)} ({allergyHit.via})
+                  <p
+                    className={
+                      allergyHit.level === "advisory"
+                        ? "mt-0.5 text-xs text-amber-800"
+                        : "mt-0.5 text-xs text-rose-700"
+                    }
+                  >
+                    {allergyHit.reason} —{" "}
+                    {allergyHit.ingredient.charAt(0).toUpperCase() +
+                      allergyHit.ingredient.slice(1)}
                   </p>
                   <div className="mt-3 space-y-2">
-                    <p className="text-xs font-medium text-rose-800">Override — choose a reason:</p>
+                    <p
+                      className={
+                        allergyHit.level === "advisory"
+                          ? "text-xs font-medium text-amber-900"
+                          : "text-xs font-medium text-rose-800"
+                      }
+                    >
+                      Override — choose a reason:
+                    </p>
                     {[
                       "Side effect, not a true allergy — confirmed with patient",
                       "Patient has taken this drug successfully before",
@@ -714,21 +763,33 @@ const canSubmit = allergyRuleMet && !submitting;
                     ].map((r) => (
                       <label
                         key={r}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rose-200/70 bg-white/85 px-3 py-2 text-xs text-slate-800 transition-colors hover:bg-white"
+                        className={
+                          allergyHit.level === "advisory"
+                            ? "flex cursor-pointer items-center gap-2.5 rounded-lg border border-amber-200/80 bg-white/85 px-3 py-2 text-xs text-slate-800 transition-colors hover:bg-white"
+                            : "flex cursor-pointer items-center gap-2.5 rounded-lg border border-rose-200/70 bg-white/85 px-3 py-2 text-xs text-slate-800 transition-colors hover:bg-white"
+                        }
                       >
                         <input
                           type="radio"
                           name="overrideReason"
                           checked={overrideReason === r}
                           onChange={() => setOverrideReason(r)}
-                          className="accent-rose-600"
+                          className={
+                            allergyHit.level === "advisory"
+                              ? "accent-amber-600"
+                              : "accent-rose-600"
+                          }
                         />
                         {r}
                       </label>
                     ))}
                     {overrideReason === "Other" && (
                       <input
-                        className="mt-2 w-full rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-200/50"
+                        className={
+                          allergyHit.level === "advisory"
+                            ? "mt-2 w-full rounded-lg border border-amber-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-200/50"
+                            : "mt-2 w-full rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-200/50"
+                        }
                         value={overrideNote}
                         onChange={(e) => setOverrideNote(e.target.value)}
                         placeholder="Type the override reason"
