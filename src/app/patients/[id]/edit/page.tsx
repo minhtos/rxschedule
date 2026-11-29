@@ -112,20 +112,33 @@ function EditPatientInner({
   };
 
   return (
-    <main className="mx-auto max-w-3xl p-8">
-      <Link href="/" className="mb-4 inline-block text-sm underline">
+    <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+      <Link
+        href="/"
+        className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700"
+      >
         ← Back to patients
       </Link>
-      <h1 className="mb-6 text-2xl font-semibold">Edit patient</h1>
-      {error && <p className="text-red-600">Error: {error}</p>}
-      {!original && !error && <p>Loading…</p>}
-      {original && (
-        <PatientForm
-          initial={initial}
-          submitLabel="Save changes"
-          onSubmit={save}
-        />
-      )}
+      <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6">
+        <h1 className="mb-6 text-2xl font-semibold tracking-tight text-mist-900">
+          Edit patient
+        </h1>
+        {error && (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+            Error: {error}
+          </p>
+        )}
+        {!original && !error && (
+          <p className="text-sm text-slate-500">Loading…</p>
+        )}
+        {original && (
+          <PatientForm
+            initial={initial}
+            submitLabel="Save changes"
+            onSubmit={save}
+          />
+        )}
+      </section>
     </main>
   );
 }

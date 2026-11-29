@@ -166,108 +166,161 @@ export default function Home() {
   const isSearching = parsed.family || parsed.given || parsed.dob;
 
   return (
-    <main className="mx-auto max-w-3xl p-8">
-     <div className="mb-6 flex items-center justify-between">
-  <h1 className="ext-2xl font-semibold text-mist-900">Patients</h1>
-   <Link href="/patients/new" className="rounded-lg bg-mist-600 px-4 py-2 text-white hover:bg-mist-700">
-    New patient
-   </Link>
-  </div>
+    <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-mist-900">
+            Patients
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            Search the patient directory or register a new patient
+          </p>
+        </div>
+        <Link
+          href="/patients/new"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-mist-600 px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-mist-700"
+        >
+          + New patient
+        </Link>
+      </div>
 
-
-
-      <form onSubmit={runSearch} className="flex gap-2">
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search: Last, First, or DOB — e.g. Delaney, Marcus 1958"
-          autoFocus
-          className="w-full rounded border px-3 py-2"
-        />
-        <button type="submit" className="rounded-lg bg-mist-600 px-4 py-2 text-white hover:bg-mist-700">
-          Search
-        </button>
-        {isSearching && (
+      <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 print:border-0 print:shadow-none">
+        <form onSubmit={runSearch} className="flex flex-wrap gap-2 sm:flex-nowrap">
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search: Last, First, or DOB — e.g. Delaney, Marcus 1958"
+            autoFocus
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-mist-500 focus:outline-none focus:ring-2 focus:ring-mist-200"
+          />
           <button
-            type="button"
-            onClick={clearSearch}
-            className="rounded-lg bg-white px-4 py-2 text-slate-700 ring-1 ring-slate-300 hover:bg-mist-50"
+            type="submit"
+            className="shrink-0 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
           >
-            Clear
+            Search
           </button>
+          {isSearching && (
+            <button
+              type="button"
+              onClick={clearSearch}
+              className="shrink-0 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+            >
+              Clear
+            </button>
+          )}
+        </form>
+        <p className="mb-5 mt-2 min-h-5 text-xs text-slate-500">
+          {preview.length > 0
+            ? `Will search — ${preview.join(" · ")}`
+            : "Formats: Last · Last, First · add a year or MM/DD/YYYY"}
+        </p>
+
+        {loading && (
+          <p className="py-6 text-sm text-slate-500">Loading…</p>
         )}
-      </form>
-      <p className="mb-6 mt-1 h-5 text-sm text-slate-600">
-        {preview.length > 0
-          ? `Will search — ${preview.join(" · ")}`
-          : "Formats: Last · Last, First · add a year or MM/DD/YYYY"}
-      </p>
+        {error && (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            Error: {error}
+          </p>
+        )}
 
-      {loading && <p>Loading…</p>}
-      {error && <p className="text-red-600">Error: {error}</p>}
+        {!loading && !error && patients.length === 0 && (
+          <p className="rounded-lg border border-slate-200/80 bg-mist-50/50 px-4 py-6 text-center text-sm text-slate-600">
+            No patients match that search.
+          </p>
+        )}
 
-      {!loading && !error && patients.length === 0 && (
-        <p>No patients match that search.</p>
-      )}
+        {!loading && !error && patients.length > 0 && (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="py-3 pl-2 pr-4">Name</th>
+                    <th className="py-3 pr-4">Gender</th>
+                    <th className="py-3 pr-4">Date of birth</th>
+                    <th className="py-3 pr-2 text-right"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {patients.map((p) => {
+                    const initials = (
+                      (p.name?.[0]?.given?.[0]?.[0] ?? "") +
+                      (p.name?.[0]?.family?.[0] ?? "")
+                    ).toUpperCase() || "?";
+                    return (
+                      <tr
+                        key={p.id}
+                        className="group transition-colors hover:bg-mist-50/70"
+                      >
+                        <td className="py-3.5 pl-2 pr-4">
+                          <div className="flex items-center gap-3">
+                            <span
+                              aria-hidden="true"
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-mist-200/90 bg-mist-100 text-xs font-semibold text-mist-700"
+                            >
+                              {initials}
+                            </span>
+                            <div className="min-w-0">
+                              <div>
+                                <Link
+                                  href={`/patients/${p.id}`}
+                                  className="font-medium text-mist-900 no-underline transition-colors hover:text-mist-600"
+                                >
+                                  {displayName(p)}
+                                </Link>
+                              </div>
+                              {displayAddress(p) && (
+                                <div className="truncate text-xs text-slate-500">
+                                  {displayAddress(p)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3.5 pr-4 text-sm capitalize text-slate-600">
+                          {p.gender ?? "—"}
+                        </td>
+                        <td className="py-3.5 pr-4 text-sm tabular-nums text-slate-700">
+                          {displayDob(p.birthDate)}
+                        </td>
+                        <td className="py-3.5 pl-4 pr-2 text-right">
+                          <Link
+                            href={`/patients/${p.id}/edit`}
+                            className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 no-underline shadow-2xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+                          >
+                            Edit
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-      {!loading && !error && patients.length > 0 && (
-        <>
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b">
-                <th className="py-2 pr-4">Name</th>
-                <th className="py-2 pr-4">Gender</th>
-                <th className="py-2">Date of birth</th>
-                <th className="py-2"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {patients.map((p) => (
-                <tr key={p.id} className="border-b hover:bg-mist-50">
-                  <td className="py-2 pr-4">
-                    <div>
-                      <Link href={`/patients/${p.id}`} className="font-medium text-mist-700 underline">
-                      {displayName(p)}
-                      </Link>
-                    </div>
-                    <div className="text-sm text-slate-600">
-                      {displayAddress(p)}
-                    </div>
-                  </td>
-                  <td className="py-2 pr-4">{p.gender ?? "—"}</td>
-                  <td className="py-2">{displayDob(p.birthDate)}</td>
-                  <td className="py-2 pl-4">
-  <Link
-    href={`/patients/${p.id}/edit`}
-    className="underline"
-  >
-    Edit
-  </Link>
-</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div className="mt-4 flex gap-2">
-            <button
-              disabled={offset === 0}
-              onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-              className="rounded-lg bg-white px-3 py-1 text-slate-700 ring-1 ring-slate-300 hover:bg-mist-50 disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <button
-              disabled={!hasNext}
-              onClick={() => setOffset(offset + PAGE_SIZE)}
-              className="rounded-lg bg-white px-3 py-1 text-slate-700 ring-1 ring-slate-300 hover:bg-mist-50 disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
-        </>
-      )}
+            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+              <div className="flex gap-2">
+                <button
+                  disabled={offset === 0}
+                  onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900 disabled:pointer-events-none disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  disabled={!hasNext}
+                  onClick={() => setOffset(offset + PAGE_SIZE)}
+                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900 disabled:pointer-events-none disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
     </main>
   );
 }

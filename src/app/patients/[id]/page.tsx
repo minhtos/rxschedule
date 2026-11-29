@@ -79,10 +79,71 @@ function medWhen(mr: any): string[] {
   return medTiming(mr)?.when ?? [];
 }
 
+function formatPhysicalUnit(qty: number | string, rawUnit: string): string {
+  const n = Number(qty);
+  const plural = !Number.isNaN(n) && n !== 1;
+  const u = rawUnit.trim().toLowerCase();
+  if (["tablet", "tablets", "tab", "tabs"].includes(u)) return plural ? "tabs" : "tab";
+  if (["capsule", "capsules", "cap", "caps"].includes(u)) return plural ? "caps" : "cap";
+  if (u === "ml") return "mL";
+  if (["drop", "drops"].includes(u)) return plural ? "drops" : "drop";
+  if (["puff", "puffs", "inhaler", "inhalers"].includes(u)) return plural ? "puffs" : "puff";
+  if (["patch", "patches"].includes(u)) return plural ? "patches" : "patch";
+  if (["spray", "sprays"].includes(u)) return plural ? "sprays" : "spray";
+  if (["unit", "units"].includes(u)) return plural ? "units" : "unit";
+  return rawUnit.trim();
+}
+
+const STRENGTH_UNITS = new Set(["mg", "mcg", "ug", "g", "gm", "meq"]);
+
+function toMg(value: number, unit: string): number | null {
+  const u = unit.trim().toLowerCase();
+  if (u === "mg") return value;
+  if (u === "mcg" || u === "ug") return value / 1000;
+  if (u === "g" || u === "gm") return value * 1000;
+  return null;
+}
+
 function medDose(mr: any): string {
   const dq = mr?.dosageInstruction?.[0]?.doseAndRate?.[0]?.doseQuantity;
-  if (!dq?.value) return "✓";
-  return `✓ ${dq.value} ${dq.unit ?? ""}`.trim();
+  const dqUnit = (dq?.unit ?? "").trim();
+
+  // 1. If doseQuantity already uses a physical dosage form unit (e.g. tablet, capsule, mL)
+  if (dq?.value != null && dqUnit && !STRENGTH_UNITS.has(dqUnit.toLowerCase())) {
+    return `${dq.value} ${formatPhysicalUnit(dq.value, dqUnit)}`.trim();
+  }
+
+  // 2. If sig text explicitly specifies a physical dose (e.g. "Take 1 tablet", "Take 2 capsules", "5 mL")
+  const sig = medSig(mr);
+  const sigMatch = sig.match(
+    /\b(\d+(?:\.\d+)?(?:\/\d+)?)\s*(tablets?|tabs?|capsules?|caps?|mL|ml|drops?|puffs?|patches?|sprays?|tsp|tbsp)\b/i
+  );
+  if (sigMatch) {
+    return `${sigMatch[1]} ${formatPhysicalUnit(sigMatch[1], sigMatch[2])}`;
+  }
+
+  // 3. Derive physical unit count from doseQuantity strength vs. medication label strength + form
+  const label = medLabel(mr);
+  const formMatch = label.match(/\b(tablet|capsule)\b/i);
+  if (dq?.value != null && dqUnit && formMatch) {
+    const strMatch = label.match(/\b(\d+(?:\.\d+)?)\s*(mg|mcg|ug|g)\b/i);
+    if (strMatch) {
+      const doseMg = toMg(Number(dq.value), dqUnit);
+      const unitMg = toMg(Number(strMatch[1]), strMatch[2]);
+      if (doseMg != null && unitMg != null && unitMg > 0) {
+        const count = Math.round((doseMg / unitMg) * 100) / 100;
+        if (count > 0 && Number.isInteger(count * 2)) {
+          return `${count} ${formatPhysicalUnit(count, formMatch[1])}`;
+        }
+      }
+    }
+  }
+
+  // 4. Clean fallback if form isn't specified
+  if (dq?.value != null) {
+    return `${dq.value}${dqUnit ? ` ${dqUnit}` : ""}`.trim();
+  }
+  return "1 dose";
 }
 
 const DAY_SLOTS = ["MORN", "NOON", "EVE", "HS"];
@@ -197,14 +258,24 @@ function TrendChart({ lines }: { lines: { color: string; unit: string; points: C
 function Section({ title, defaultOpen = true, printHidden = false, children }: any) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className={printHidden ? "mt-8 print:hidden" : "mt-8"}>
+    <section
+      className={
+        printHidden
+          ? "mt-6 rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 print:hidden"
+          : "mt-6 rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 print:mt-6 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:shadow-none"
+      }
+    >
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center justify-between text-left"
+        className="group flex w-full items-center justify-between text-left"
       >
-        <h2 className="text-lg font-semibold">{title}</h2>
-        <span className="ext-sm text-slate-500 print:hidden">{open ? "▾ Hide" : "▸ Show"}</span>
+        <h2 className="text-base font-semibold tracking-tight text-mist-900 print:text-lg print:text-black">
+          {title}
+        </h2>
+        <span className="text-xs font-medium text-slate-500 transition-colors group-hover:text-mist-700 print:hidden">
+          {open ? "▾ Hide" : "▸ Show"}
+        </span>
       </button>
       {open && children}
     </section>
@@ -385,238 +456,383 @@ const tiles = [
 ];
 
   return (
-    <main className="mx-auto max-w-5xl p-8">
-      <div className="sticky top-0 z-10 -mx-8 border-b border-slate-200 bg-white px-8 pb-4 pt-4 print:static print:border-none">
-        <Link href="/" className="mb-2 inline-block text-sm underline print:hidden">
+    <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0">
+      <div className="sticky top-3 z-10 rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 print:static print:rounded-none print:border-0 print:p-0 print:shadow-none">
+        <Link
+          href="/"
+          className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700 print:hidden"
+        >
           ← Back to patients
         </Link>
-        <div className="flex items-start justify-between">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold text-mist-900">{displayName(patient)}</h1>
-<p className="mt-1 text-sm text-slate-600">
-  {ageFrom(patient.birthDate)} · {patient.gender ?? ""} · DOB{" "}
-  {displayDob(patient.birthDate)}
-</p>
-{(patientPhone(patient) || patientAddress(patient)) && (
-  <p className="mt-1 text-sm text-slate-600">
-    {[patientPhone(patient), patientAddress(patient)].filter(Boolean).join(" · ")}
-  </p>
-)}
+            <h1 className="text-2xl font-semibold tracking-tight text-mist-900 print:text-black">
+              {displayName(patient)}
+            </h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-600 print:text-black">
+              <span className="tabular-nums">{ageFrom(patient.birthDate)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="capitalize">{patient.gender ?? ""}</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums text-slate-800 print:text-black">
+                DOB {displayDob(patient.birthDate)}
+              </span>
+            </p>
+            {(patientPhone(patient) || patientAddress(patient)) && (
+              <p className="mt-1 text-sm text-slate-600 print:text-black">
+                {[patientPhone(patient), patientAddress(patient)].filter(Boolean).join(" · ")}
+              </p>
+            )}
           </div>
-          <div className="flex gap-2 print:hidden">
-  <a href={`/patients/${id}/order`} className="rounded-lg bg-mist-600 px-4 py-2 text-white hover:bg-mist-700">New order</a>
-  <Link href={`/patients/${id}/edit`} className="rounded-lg bg-white px-4 py-2 text-slate-700 ring-1 ring-slate-300 hover:bg-mist-50">Edit</Link>
-</div>
+          <div className="flex items-center gap-2 print:hidden">
+            <a
+              href={`/patients/${id}/order`}
+              className="rounded-lg bg-mist-600 px-4 py-2 text-sm font-medium text-white no-underline shadow-xs transition-colors hover:bg-mist-700"
+            >
+              New order
+            </a>
+            <Link
+              href={`/patients/${id}/edit`}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 no-underline shadow-xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+            >
+              Edit
+            </Link>
+          </div>
         </div>
         {realAllergies.length > 0 && (
-          <div className="mt-4 rounded-lg border-l-4 border-red-600 bg-red-50 px-4 py-3 text-red-800 print:border-2 print:border-black print:bg-white print:text-black">
-            <strong>⚠ Allergies:</strong>{" "}
+          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50/75 px-3.5 py-2.5 text-sm text-rose-900 print:rounded-lg print:border-2 print:border-black print:bg-white print:text-black">
+            <strong className="font-semibold">⚠ Allergies:</strong>{" "}
             {realAllergies.map(allergyLabel).join(" · ")}
           </div>
         )}
         {realAllergies.length === 0 && hasNkda && (
-  <div className="mt-4 rounded border border-slate-300 bg-slate-50 px-4 py-3 text-slate-600">
-    ✓ No known allergies — documented
-  </div>
-)}
-
-{allergies.length === 0 && (
-  <div className="mt-4 rounded border border-dashed border-amber-500 bg-amber-50 px-4 py-3 text-amber-800">
-    ⚠ Allergies not recorded — verify before prescribing
-  </div>
-)}
-      </div>
-      <Section title="Vitals" printHidden>
-  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-    {tiles.map((t) => (
-      <div key={t.label} onClick={() => setOpenVital(openVital === t.key ? null : t.key)} className="cursor-pointer rounded-lg border border-slate-200 bg-white p-3 shadow-sm hover:bg-mist-50">
-        <div className="text-xs uppercase tracking-wide text-slate-500">{t.label}</div>
-        <div className={`mt-1 text-lg font-medium ${t.flagged ? "text-red-600" : ""}`}>
-          {t.value}{t.flagged ? " ⚠" : ""}
-        </div>
-        <div className="text-xs text-slate-500">{t.date}</div>
-      </div>
-    ))}
-  </div>
-
-  {openVital && (
-  <div className="mt-4 rounded border border-slate-200 p-4">
-    <div className="mb-3 flex items-center gap-2">
-      <span className="font-semibold">{TREND_TITLES[openVital]}</span>
-      <button type="button" onClick={() => setTrendMode("table")} className={`rounded border px-2 py-1 text-sm ${trendMode === "table" ? "bg-neutral-700" : ""}`}>Table</button>
-      <button type="button" onClick={() => setTrendMode("graph")} className={`rounded border px-2 py-1 text-sm ${trendMode === "graph" ? "bg-neutral-700" : ""}`}>Graph</button>
-    </div>
-    {(isBp ? bpRows.length : singleRows.length) === 0 ? (
-      <p className="text-sm text-slate-600">No readings recorded.</p>
-    ) : trendMode === "table" ? (
-      <ul className="space-y-1 text-sm">
-        {(isBp ? bpRows : singleRows).map((r: any, i: number) => (
-          <li key={i} className="flex justify-between border-b border-neutral-800 py-1">
-            <span>{r.date}</span>
-            <span>{isBp ? `${r.sys ?? "—"} / ${r.dia ?? "—"} mmHg` : `${r.value ?? "—"} ${r.unit ?? ""}`}</span>
-          </li>
-        ))}
-      </ul>
-    ) : (
-      <TrendChart lines={chartLines} />
-    )}
-
-  </div>
-)}
-</Section>
-      <Section title="Past visits" printHidden>
-  {encounters.length === 0 && (
-    <p className="text-slate-600">No visits on file.</p>
-  )}
-  <ul className="space-y-2">
-    {encounters.map((en) => (
-      <li key={en.id} className="rounded border px-4 py-3">
-        <span className="font-medium">
-          {displayDob((en.period?.start ?? "").slice(0, 10))}
-        </span>{" "}
-        ·{" "}
-        {en.type?.[0]?.coding?.[0]?.display ??
-          en.type?.[0]?.text ??
-          en.class?.display ??
-          "Visit"}
-        {en.reasonCode?.[0]?.coding?.[0]?.display && (
-          <span className="opacity-80">
-            {" "}
-            — {en.reasonCode[0].coding[0].display}
-          </span>
+          <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 print:border print:border-slate-400 print:bg-white print:text-black">
+            ✓ No known allergies — documented
+          </div>
         )}
-      </li>
-    ))}
-  </ul>
-</Section>
-<Section title="Conditions" printHidden>
-    {visibleConditions.length === 0 ? (
-    <p className="mt-2 text-slate-600">No active conditions on file.</p>
-  ) : (
-    <ul className="mt-3 space-y-2">
-      {visibleConditions.map((c) => (
-        <li key={c.id} className="rounded border border-slate-200 p-3">
-          {conditionLabel(c)}
-          {conditionOnset(c) && (
-            <span className="opacity-60"> · since {conditionOnset(c)}</span>
-          )}
-        </li>
-      ))}
-    </ul>
-  )}
-</Section>
 
-<Section title="Medications" printHidden>
-    {activeMeds.length === 0 ? (
-    <p className="mt-2 text-slate-600">No active medications.</p>
-  ) : (
-    <ul className="mt-3 space-y-2">
-      {activeMeds.map((m) => (
-        <li key={m.id} className="rounded border border-slate-200 p-3">
-          <div>{medLabel(m)}</div>
-          {medSig(m) && <div className="text-sm text-slate-600">{medSig(m)}</div>}
-        </li>
-      ))}
-    </ul>
-  )}
-</Section>
+        {allergies.length === 0 && (
+          <div className="mt-4 rounded-lg border border-dashed border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900 print:border-amber-700 print:bg-white print:text-black">
+            ⚠ Allergies not recorded — verify before prescribing
+          </div>
+        )}
+      </div>
 
-<Section title="Medication schedule">
-  {activeMeds.length === 0 ? (
-    <p className="mt-2 text-slate-600">No active medications.</p>
-  ) : !anyTiming ? (
-    <p className="mt-2 text-slate-600">No schedule data recorded for these medications — timing wasn't captured on the orders.</p>
-  ) : (
-    <>
-    <div className="mt-2 flex justify-end print:hidden">
-  <button onClick={() => window.print()} className="rounded-lg bg-white px-3 py-1 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-mist-50">Print handout</button>
-</div>
-{startedToday.length > 0 && (
-  <div className="mt-3 rounded-lg border border-green-200 bg-green-50 p-3 text-green-800">
-    <p className="font-medium">Started today</p>
-    <ul className="mt-1 space-y-1 text-sm">
-      {startedToday.map((m) => (
-        <li key={m.id}>{medLabel(m)}{medSig(m) ? ` — ${medSig(m)}` : ""}</li>
-      ))}
-    </ul>
-  </div>
-)}
+      <Section title="Vitals" printHidden>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {tiles.map((t) => {
+            const isSelected = openVital === t.key;
+            return (
+              <div
+                key={t.label}
+                onClick={() => setOpenVital(isSelected ? null : t.key)}
+                className={`cursor-pointer rounded-lg border p-3.5 transition-all ${
+                  isSelected
+                    ? "border-mist-500 bg-mist-50/80 ring-2 ring-mist-200"
+                    : "border-slate-200/90 bg-slate-50/40 hover:border-mist-300 hover:bg-mist-50/60"
+                }`}
+              >
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  {t.label}
+                </div>
+                <div
+                  className={`mt-1 text-lg font-semibold tabular-nums ${
+                    t.flagged ? "text-red-600" : "text-mist-900"
+                  }`}
+                >
+                  {t.value}
+                  {t.flagged ? " ⚠" : ""}
+                </div>
+                <div className="mt-0.5 text-xs tabular-nums text-slate-500">
+                  {t.date}
+                </div>
+              </div>
+            );
+          })}
+        </div>
 
-      {gridMeds.length > 0 && (
-        <table className="mt-3 w-full border-collapse text-sm">
-          <thead>
-            <tr>
-              <th className="border border-slate-200 px-2 py-1 print:border-slate-500 text-left">Medication</th>
-              <th className="border border-slate-200 px-2 py-1 print:border-slate-500">Morning</th>
-              <th className="border border-slate-200 px-2 py-1 print:border-slate-500">Noon</th>
-              <th className="border border-slate-200 px-2 py-1 print:border-slate-500">Evening</th>
-              <th className="border border-slate-200 px-2 py-1 print:border-slate-500">Bedtime</th>
-            </tr>
-          </thead>
-          <tbody>
-            {gridMeds.map((m) => (
-              <tr key={m.id}>
-                <td className="border border-slate-200 px-2 py-1 print:border-slate-500">
-                  {medLabel(m)}
-                  {m.reasonCode?.[0]?.text && <span className="block text-xs text-slate-600">{m.reasonCode[0].text}</span>}
-                </td>
-                {DAY_SLOTS.map((s) => (
-                  <td key={s} className="border border-slate-200 px-2 py-1 print:border-slate-500 text-center">{medWhen(m).includes(s) ? medDose(m) : ""}</td>
+        {openVital && (
+          <div className="mt-4 rounded-lg border border-slate-200/90 bg-mist-50/40 p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-mist-900">
+                {TREND_TITLES[openVital]}
+              </span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTrendMode("table")}
+                  className={`rounded-lg border px-3 py-1 text-xs font-medium transition-colors ${
+                    trendMode === "table"
+                      ? "border-mist-600 bg-mist-600 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-mist-300 hover:bg-mist-50"
+                  }`}
+                >
+                  Table
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrendMode("graph")}
+                  className={`rounded-lg border px-3 py-1 text-xs font-medium transition-colors ${
+                    trendMode === "graph"
+                      ? "border-mist-600 bg-mist-600 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-mist-300 hover:bg-mist-50"
+                  }`}
+                >
+                  Graph
+                </button>
+              </div>
+            </div>
+            {(isBp ? bpRows.length : singleRows.length) === 0 ? (
+              <p className="text-sm text-slate-600">No readings recorded.</p>
+            ) : trendMode === "table" ? (
+              <ul className="divide-y divide-slate-200/80 text-sm">
+                {(isBp ? bpRows : singleRows).map((r: any, i: number) => (
+                  <li
+                    key={i}
+                    className="flex justify-between py-2 tabular-nums text-slate-700"
+                  >
+                    <span className="text-slate-500">{r.date}</span>
+                    <span className="font-medium text-mist-900">
+                      {isBp
+                        ? `${r.sys ?? "—"} / ${r.dia ?? "—"} mmHg`
+                        : `${r.value ?? "—"} ${r.unit ?? ""}`}
+                    </span>
+                  </li>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {weeklyMeds.length > 0 && (
-        <div className="mt-4">
-          <p className="font-medium">Weekly</p>
-          <ul className="mt-1 space-y-1 text-sm">
-            {weeklyMeds.map((m) => (
-              <li key={m.id}>{medLabel(m)} — {(medTiming(m)?.dayOfWeek ?? []).map((d: string) => DAY_NAMES[d] ?? d).join(", ")}{medSig(m) ? ` · ${medSig(m)}` : ""}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {otherMeds.length > 0 && (
-        <div className="mt-4">
-          <p className="font-medium">As needed & other timing</p>
-          <ul className="mt-1 space-y-1 text-sm">
-            {otherMeds.map((m) => (
-              <li key={m.id}>{medLabel(m)}{medSig(m) ? ` — ${medSig(m)}` : ""}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </>
-  )}
-</Section>
+              </ul>
+            ) : (
+              <TrendChart lines={chartLines} />
+            )}
+          </div>
+        )}
+      </Section>
 
-<Section title="Medication history" defaultOpen={false} printHidden>
-  {medRequests.length === 0 ? (
-    <p className="mt-2 text-slate-600">No medication history.</p>
-  ) : (
-    <ul className="mt-3 space-y-2">
-      {medRequests.map((m) => (
-        <li key={m.id} className="rounded border border-slate-200 p-3">
-          <div>
-            {medLabel(m)}
-            <span className="ml-2 rounded border px-2 py-0.5 text-xs uppercase">
-              {m.status ?? "unknown"}
-            </span>
-          </div>
-          <div className="text-sm text-slate-600">
-            {m.authoredOn ? `Ordered ${displayDob(m.authoredOn.slice(0, 10))}` : ""}
-            {medSig(m) ? ` · ${medSig(m)}` : ""}
-          </div>
-        </li>
-      ))}
-    </ul>
-  )}
-</Section>
-<p className="mt-6 hidden text-sm print:block">
-  Prepared from your medication list — confirm with your pharmacist.
-</p>
-</main>
+      <Section title="Past visits" printHidden>
+        {encounters.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">No visits on file.</p>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {encounters.map((en) => (
+              <li
+                key={en.id}
+                className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-4 py-3 text-sm text-slate-800 transition-colors hover:border-mist-200 hover:bg-mist-50/40"
+              >
+                <span className="font-medium tabular-nums text-mist-900">
+                  {displayDob((en.period?.start ?? "").slice(0, 10))}
+                </span>{" "}
+                <span className="text-slate-400">·</span>{" "}
+                <span className="font-medium text-slate-800">
+                  {en.type?.[0]?.coding?.[0]?.display ??
+                    en.type?.[0]?.text ??
+                    en.class?.display ??
+                    "Visit"}
+                </span>
+                {en.reasonCode?.[0]?.coding?.[0]?.display && (
+                  <span className="text-slate-600">
+                    {" "}
+                    — {en.reasonCode[0].coding[0].display}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Conditions" printHidden>
+        {visibleConditions.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">No active conditions on file.</p>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {visibleConditions.map((c) => (
+              <li
+                key={c.id}
+                className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-4 py-3 text-sm text-slate-800 transition-colors hover:border-mist-200 hover:bg-mist-50/40"
+              >
+                <span className="font-medium text-mist-900">{conditionLabel(c)}</span>
+                {conditionOnset(c) && (
+                  <span className="text-xs tabular-nums text-slate-500">
+                    {" "}
+                    · since {conditionOnset(c)}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Medications" printHidden>
+        {activeMeds.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">No active medications.</p>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {activeMeds.map((m) => (
+              <li
+                key={m.id}
+                className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-4 py-3 transition-colors hover:border-mist-200 hover:bg-mist-50/40"
+              >
+                <div className="text-sm font-medium text-mist-900">{medLabel(m)}</div>
+                {medSig(m) && (
+                  <div className="mt-0.5 text-sm text-slate-600">{medSig(m)}</div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Medication schedule">
+        {activeMeds.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">No active medications.</p>
+        ) : !anyTiming ? (
+          <p className="mt-3 text-sm text-slate-600">
+            No schedule data recorded for these medications — timing wasn&apos;t captured on the orders.
+          </p>
+        ) : (
+          <>
+            <div className="mt-3 flex justify-end print:hidden">
+              <button
+                onClick={() => window.print()}
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+              >
+                Print handout
+              </button>
+            </div>
+            {startedToday.length > 0 && (
+              <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/80 p-3.5 text-emerald-900 print:border-slate-400 print:bg-white print:text-black">
+                <p className="text-sm font-semibold">Started today</p>
+                <ul className="mt-1 space-y-1 text-sm">
+                  {startedToday.map((m) => (
+                    <li key={m.id}>
+                      {medLabel(m)}
+                      {medSig(m) ? ` — ${medSig(m)}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {gridMeds.length > 0 && (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-mist-50/80 print:bg-white">
+                      <th className="border border-slate-200 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-mist-900 print:border-slate-500 print:px-2 print:py-1 print:text-sm print:normal-case print:tracking-normal print:text-black">
+                        Medication
+                      </th>
+                      <th className="border border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-mist-900 print:border-slate-500 print:px-2 print:py-1 print:text-sm print:normal-case print:tracking-normal print:text-black">
+                        Morning
+                      </th>
+                      <th className="border border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-mist-900 print:border-slate-500 print:px-2 print:py-1 print:text-sm print:normal-case print:tracking-normal print:text-black">
+                        Noon
+                      </th>
+                      <th className="border border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-mist-900 print:border-slate-500 print:px-2 print:py-1 print:text-sm print:normal-case print:tracking-normal print:text-black">
+                        Evening
+                      </th>
+                      <th className="border border-slate-200 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-mist-900 print:border-slate-500 print:px-2 print:py-1 print:text-sm print:normal-case print:tracking-normal print:text-black">
+                        Bedtime
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {gridMeds.map((m) => (
+                      <tr
+                        key={m.id}
+                        className="transition-colors hover:bg-mist-50/50 print:hover:bg-transparent"
+                      >
+                        <td className="border border-slate-200 px-3 py-2.5 text-slate-900 print:border-slate-500 print:px-2 print:py-1 print:text-black">
+                          <span className="font-medium print:font-normal">{medLabel(m)}</span>
+                          {m.reasonCode?.[0]?.text && (
+                            <span className="block text-xs text-slate-600">
+                              {m.reasonCode[0].text}
+                            </span>
+                          )}
+                        </td>
+                        {DAY_SLOTS.map((s) => (
+                          <td
+                            key={s}
+                            className="border border-slate-200 px-3 py-2.5 text-center font-medium tabular-nums text-mist-900 print:border-slate-500 print:px-2 print:py-1 print:font-normal print:text-black"
+                          >
+                            {medWhen(m).includes(s) ? medDose(m) : ""}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {weeklyMeds.length > 0 && (
+              <div className="mt-4">
+                <p className="text-sm font-semibold text-mist-900 print:text-black">Weekly</p>
+                <ul className="mt-1 space-y-1 text-sm text-slate-700 print:text-black">
+                  {weeklyMeds.map((m) => (
+                    <li key={m.id}>
+                      {medLabel(m)} —{" "}
+                      {(medTiming(m)?.dayOfWeek ?? [])
+                        .map((d: string) => DAY_NAMES[d] ?? d)
+                        .join(", ")}
+                      {medSig(m) ? ` · ${medSig(m)}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {otherMeds.length > 0 && (
+              <div className="mt-4">
+                <p className="text-sm font-semibold text-mist-900 print:text-black">
+                  As needed &amp; other timing
+                </p>
+                <ul className="mt-1 space-y-1 text-sm text-slate-700 print:text-black">
+                  {otherMeds.map((m) => (
+                    <li key={m.id}>
+                      {medLabel(m)}
+                      {medSig(m) ? ` — ${medSig(m)}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+      </Section>
+
+      <Section title="Medication history" defaultOpen={false} printHidden>
+        {medRequests.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">No medication history.</p>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {medRequests.map((m) => (
+              <li
+                key={m.id}
+                className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-4 py-3 transition-colors hover:border-mist-200 hover:bg-mist-50/40"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-mist-900">{medLabel(m)}</span>
+                  <span className="rounded-full border border-mist-200 bg-mist-50 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-mist-800">
+                    {m.status ?? "unknown"}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-sm text-slate-600">
+                  {m.authoredOn ? (
+                    <span className="text-xs tabular-nums text-slate-500">
+                      Ordered {displayDob(m.authoredOn.slice(0, 10))}
+                    </span>
+                  ) : (
+                    ""
+                  )}
+                  {medSig(m) ? ` · ${medSig(m)}` : ""}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <p className="mt-6 hidden text-sm print:block">
+        Prepared from your medication list — confirm with your pharmacist.
+      </p>
+    </main>
   );
 }

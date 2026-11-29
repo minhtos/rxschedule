@@ -98,108 +98,134 @@ export default function NewPatientPage() {
     return `${n?.family ?? ""}, ${(n?.given ?? []).join(" ")} · DOB ${p.birthDate ?? "?"}${addr}`;
   };
 
-  const inputCls = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900";
-  const labelCls = "mb-1 block text-sm text-slate-600";
+  const inputCls =
+    "w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-mist-500 focus:outline-none focus:ring-2 focus:ring-mist-200";
+  const labelCls = "mb-1.5 block text-xs font-medium text-slate-600";
 
   if (phase === "form") {
     return (
-      <main className="mx-auto max-w-3xl p-8">
-        <h1 className="mb-6 text-2xl font-semibold text-mist-900">New patient</h1>
-        <PatientForm
-          initial={{
-            ...EMPTY_FORM,
-            family,
-            given,
-            birthDate: dob,
-          }}
-          submitLabel="Create patient"
-          onSubmit={doCreate}
-        />
+      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+        <Link
+          href="/"
+          className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700"
+        >
+          ← Back to patients
+        </Link>
+        <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6">
+          <h1 className="mb-6 text-2xl font-semibold tracking-tight text-mist-900">
+            New patient
+          </h1>
+          <PatientForm
+            initial={{
+              ...EMPTY_FORM,
+              family,
+              given,
+              birthDate: dob,
+            }}
+            submitLabel="Create patient"
+            onSubmit={doCreate}
+          />
+        </section>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto max-w-3xl p-8">
-    <Link href="/" className="mb-4 inline-block text-sm underline">
-  ← Back to patients
-</Link>
-      <h1 className="mb-6 text-2xl font-semibold text-mist-900">New patient</h1>
-      <p className="mb-4 text-slate-600">
-        First, search to make sure this patient doesn&apos;t already exist.
-      </p>
+    <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+      <Link
+        href="/"
+        className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700"
+      >
+        ← Back to patients
+      </Link>
+      <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6">
+        <h1 className="text-2xl font-semibold tracking-tight text-mist-900">
+          New patient
+        </h1>
+        <p className="mb-6 mt-1 text-sm text-slate-600">
+          First, search to make sure this patient doesn&apos;t already exist.
+        </p>
 
-      <form onSubmit={runGateSearch} className="space-y-4">
-        <div className="grid grid-cols-3 gap-4">
-          <div>
-            <label className={labelCls}>Last name</label>
-            <input
-              value={family}
-              onChange={(e) => setFamily(e.target.value)}
-              className={inputCls}
-              autoFocus
-            />
+        <form onSubmit={runGateSearch} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label className={labelCls}>Last name</label>
+              <input
+                value={family}
+                onChange={(e) => setFamily(e.target.value)}
+                className={inputCls}
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className={labelCls}>First name</label>
+              <input
+                value={given}
+                onChange={(e) => setGiven(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Date of birth</label>
+              <input
+                type="date"
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
           </div>
-          <div>
-            <label className={labelCls}>First name</label>
-            <input
-              value={given}
-              onChange={(e) => setGiven(e.target.value)}
-              className={inputCls}
-            />
-          </div>
-          <div>
-            <label className={labelCls}>Date of birth</label>
-            <input
-              type="date"
-              value={dob}
-              onChange={(e) => setDob(e.target.value)}
-              className={inputCls}
-            />
-          </div>
-        </div>
-        <button
-          type="submit"
-          disabled={searching || !family || !given || !dob}
-          className="rounded-lg bg-mist-600 px-4 py-2 text-white hover:bg-mist-700 disabled:opacity-40"
-        >
-          {searching ? "Searching…" : "Search"}
-        </button>
-      </form>
-
-      {searchError && <p className="mt-4 text-red-600">{searchError}</p>}
-
-      {results !== null && (
-        <div className="mt-6">
-          {results.length === 0 ? (
-            <p className="mb-4">No existing patient matches that search.</p>
-          ) : (
-            <>
-              <p className="mb-2 font-medium">
-                Existing patients matching that search:
-              </p>
-              <ul className="mb-4 list-inside list-disc">
-                {results.map((p) => (
-                  <li key={p.id} className="py-1">
-  <Link href={`/patients/${p.id}`} className="text-mist-700 underline">
-    {describe(p)}
-  </Link>
-</li>
-
-                ))}
-              </ul>
-            </>
-          )}
           <button
-            onClick={() => setPhase("form")}
-            className="rounded-lg bg-mist-600 px-4 py-2 text-white hover:bg-mist-700"
+            type="submit"
+            disabled={searching || !family || !given || !dob}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900 disabled:pointer-events-none disabled:opacity-40"
           >
-            {results.length === 0
-              ? "Create new patient"
-              : "None of these is my patient — create new"}
+            {searching ? "Searching…" : "Search"}
           </button>
-        </div>
-      )}
+        </form>
+
+        {searchError && (
+          <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+            {searchError}
+          </p>
+        )}
+
+        {results !== null && (
+          <div className="mt-6 border-t border-slate-100 pt-5">
+            {results.length === 0 ? (
+              <p className="mb-4 text-sm text-slate-600">
+                No existing patient matches that search.
+              </p>
+            ) : (
+              <>
+                <p className="mb-3 text-sm font-medium text-mist-900">
+                  Existing patients matching that search:
+                </p>
+                <ul className="mb-4 space-y-2">
+                  {results.map((p) => (
+                    <li key={p.id}>
+                      <Link
+                        href={`/patients/${p.id}`}
+                        className="block rounded-lg border border-slate-200 bg-mist-50/50 px-3.5 py-2.5 text-sm font-medium text-mist-800 no-underline transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+                      >
+                        {describe(p)}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <button
+              onClick={() => setPhase("form")}
+              className="rounded-lg bg-mist-600 px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-mist-700"
+            >
+              {results.length === 0
+                ? "Create new patient"
+                : "None of these is my patient — create new"}
+            </button>
+          </div>
+        )}
+      </section>
     </main>
   );
 }

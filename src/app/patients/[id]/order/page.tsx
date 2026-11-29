@@ -68,20 +68,21 @@ const TIME_PHRASES: Record<string, string> = {
 function sigPreview(d: OrderDraft): string {
   const unit = d.form === "liquid" ? "mL" : d.form;
   if (!d.drugName) return "Start by choosing a medication.";
+  const mod = d.modifier ? ` ${d.modifier}` : "";
   const intervalH = /^Q(\d+)H$/.exec(d.frequency || "")?.[1];
-  if (intervalH) return `Take ${d.doseQty || "?"} ${unit}${unit !== "mL" && Number(d.doseQty) > 1 ? "s" : ""} ${d.route} every ${intervalH} hours${d.modifier ? `, ${d.modifier}` : ""}.`;
+  if (intervalH) return `Take ${d.doseQty || "?"} ${unit}${unit !== "mL" && Number(d.doseQty) > 1 ? "s" : ""} ${d.route} every ${intervalH} hours${mod}.`;
   const take = `Take ${d.doseQty || "?"} ${unit}${unit !== "mL" && Number(d.doseQty) > 1 ? "s" : ""} ${d.route}`;
   if (d.frequency === "PRN") {
-    return `${take} as needed${d.prnReason ? ` for ${d.prnReason}` : ""}.`;
+    return `${take} as needed${d.prnReason ? ` for ${d.prnReason}` : ""}${mod}.`;
   }
-  if (d.frequency === "ONCE") return `${take} once.`;
+  if (d.frequency === "ONCE") return `${take} once${mod}.`;
   if (d.times.length === 0) return `${take} — pick a frequency.`;
   const phrases = d.times.map((t) => TIME_PHRASES[t] ?? t);
   const when =
     phrases.length === 1
       ? phrases[0]
       : `${phrases.slice(0, -1).join(", ")} and ${phrases[phrases.length - 1]}`;
-  return `${take} ${when}${d.modifier ? `, ${d.modifier}` : ""}.`;
+  return `${take} ${when}${mod}.`;
 }
 
 const MEAL_CODES: Record<string, string> = { "with meals": "C", "before meals": "AC", "on an empty stomach": "AC" };
@@ -516,7 +517,7 @@ const rowBtn = (info: ScdInfo) => (
   <button
     key={info.rxcui}
     type="button"
-    className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
+    className="block w-full px-3.5 py-2 text-left text-sm text-slate-800 transition-colors hover:bg-mist-50 hover:text-mist-900"
     onClick={() => pickProduct(info)}
   >
     {info.name}
@@ -526,8 +527,9 @@ const rowBtn = (info: ScdInfo) => (
 
   const realAllergies = allergies.filter((a) => !isNkdaA(a));
   const name = `${patient.name?.[0]?.family ?? ""}, ${patient.name?.[0]?.given?.join(" ") ?? ""}`;
-  const inputCls = "w-full rounded border border-neutral-700 bg-white px-3 py-2 text-black";
-  const labelCls = "mb-1 block text-sm opacity-80";
+  const inputCls =
+    "w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-mist-500 focus:outline-none focus:ring-2 focus:ring-mist-200 disabled:bg-slate-50 disabled:text-slate-400";
+  const labelCls = "mb-1.5 block text-xs font-medium text-slate-600";
   const allergyHit = draft.rxIngredients?.length
   ? checkAllergy(draft.rxIngredients, realAllergies)
   : null;
@@ -548,276 +550,661 @@ const isPen = (draft.rxDisplay ?? "").toLowerCase().includes("pen injector");
 const pens = isPen && dispN > 0 ? dispN / 3 : null;
 
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <Link href={`/patients/${id}`} className="text-sm underline">← Back to chart</Link>
-      <h1 className="mt-3 text-2xl font-bold">New order</h1>
-      <p className="mt-1 text-slate-600">{name} · DOB {fmtDob(patient.birthDate)}
-        · Order date {fmtDob(todayLocal())}
-      </p>
-      {realAllergies.length > 0 ? (
-        <p className="mt-3 rounded border border-red-500 bg-red-50 px-3 py-2 text-red-800">
-          ⚠ Allergies: {realAllergies.map((a) => allergyLabelA(a)).join(", ")}
+    <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6">
+        <Link
+          href={`/patients/${id}`}
+          className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700"
+        >
+          ← Back to chart
+        </Link>
+        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-mist-900">
+          New order
+        </h1>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-600">
+          <span className="font-medium text-slate-800">{name}</span>
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums text-slate-700">
+            DOB {fmtDob(patient.birthDate)}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums text-slate-700">
+            Order date {fmtDob(todayLocal())}
+          </span>
         </p>
-      ) : allergies.length > 0 ? (
-        <p className="mt-1 text-slate-600">✓ No known allergies — documented</p>
-      ) : (
-        <p className="mt-3 rounded border border-dashed border-amber-500 bg-amber-50 px-3 py-2 text-amber-800">
-          ⚠ Allergies not recorded — verify before prescribing
-        </p>
-      )}
-
-      <h2 className="mt-6 text-lg font-semibold">1 · Drug {picked && <span className="text-green-600">✓</span>}</h2>
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="relative sm:col-span-3">
-          <label className={labelCls}>Medication</label>
-          <input
-  className="w-full rounded border bg-white px-3 py-2 text-black"
-  value={query}
-  placeholder="Start typing a drug name — e.g. amox 500"
-  onChange={(e) => {
-  setQuery(e.target.value);
-  setListOpen(true);
-  clearCoding();
-}}
-  onFocus={() => setListOpen(true)}
-/>
-{query.trim() && !picked && (
-  <p className="mt-1 text-xs text-slate-500 ">
-    Drug: {parsed.drugText || "—"}
-    {parsed.strength != null && ` · Strength: ${parsed.strength}`}
-    {parsed.pair && ` · Combo strength: ${parsed.pair[0]}/${parsed.pair[1]}`}
-    {parsed.form && ` · Form: ${parsed.form}`}
-  </p>
-)}
-{listOpen && !picked && rx && rxFor === parsed.drugText && (
-  <div className="absolute z-10 mt-1 max-h-80 w-full overflow-auto rounded border bg-white text-black shadow-lg">
-    {rx.unavailable ? (
-      <p className="px-3 py-2 text-sm">RxNorm unavailable — keep typing to use free text.</p>
-    ) : distinctIngs.length > 1 ? (
-      <>
-        <p className="px-3 py-2 text-xs text-gray-500">More than one drug matches — pick the drug first:</p>
-        {distinctIngs.map((ing: any) => (
-          <button
-            key={ing.rxcui}
-            type="button"
-            className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
-            onClick={() => chooseIngredient(ing)}
-          >
-            {ing.name}
-          </button>
-        ))}
-      </>
-    ) : filtered.singles.length === 0 && filtered.combos.length === 0 ? (
-      <p className="px-3 py-2 text-sm">
-        {distinctIngs.length === 0 ? (
-  <>No drug matches "{parsed.drugText}" — keep typing, or try the full drug name.</>
-) : (
-  <>
-    No {distinctIngs[0]?.name ?? "drug"} products match that strength.
-    {filtered.available.length > 0 && <> Available strengths: {filtered.available.join(", ")}</>}
-  </>
-)}
-      </p>
-    ) : (
-      <>
-        {(filtered.comboIntent ? filtered.combos : filtered.singles).slice(0, 10).map(rowBtn)}
-        {!filtered.comboIntent && filtered.combos.length > 0 && (
-          <>
-            <p className="border-t px-3 py-1 text-xs text-gray-500">Combination products — another option</p>
-            {filtered.combos.slice(0, 5).map(rowBtn)}
-          </>
+        {realAllergies.length > 0 ? (
+          <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50/75 px-3.5 py-2.5 text-sm text-rose-900">
+            <strong className="font-semibold">⚠ Allergies:</strong>{" "}
+            {realAllergies.map((a) => allergyLabelA(a)).join(", ")}
+          </p>
+        ) : allergies.length > 0 ? (
+          <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700">
+            ✓ No known allergies — documented
+          </p>
+        ) : (
+          <p className="mt-4 rounded-lg border border-dashed border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            ⚠ Allergies not recorded — verify before prescribing
+          </p>
         )}
-        {filtered.comboIntent && filtered.singles.length > 0 && (
-          <>
-            <p className="border-t px-3 py-1 text-xs text-gray-500">Single-ingredient</p>
-            {filtered.singles.slice(0, 5).map(rowBtn)}
-          </>
-        )}
-      </>
-    )}
-  </div>
-)}
-      </div>
-        <div className="sm:col-span-1">
-          <label className={labelCls}>DAW</label>
-          <select className={inputCls} value={draft.daw} onChange={(e) => set({ daw: e.target.value })}>
-            <option value="0">0 — substitution allowed</option>
-            <option value="1">1 — dispense as written</option>
-            <option value="2">2 — patient requested brand</option>
-          </select>
-        </div>
-  {picked && (
-  <div className="rounded border order-green-200 bg-green-50 px-3 py-2 sm:col-span-4">
-    <p className="text-green-800">{draft.rxDisplay} ✓</p>
-    <p className="text-xs text-green-700">RxNorm code {draft.rxcui}</p>
-  </div>
-)}
-{allergyHit && (
-        <div className="mt-4 rounded border border-red-500 bg-red-50 px-3 py-2 sm:col-span-4 text-red-800">
-            <p>
-  ⚠ ALLERGY ALERT — {allergyLabelA(allergyHit.allergy)}
-  {allergyReaction(allergyHit.allergy) ? ` (${allergyReaction(allergyHit.allergy)})` : ""}{" "}
-  — {allergyHit.ingredient.charAt(0).toUpperCase() + allergyHit.ingredient.slice(1)} ({allergyHit.via}).
-</p>
-    <div className="mt-2">
-  <p className="text-sm">Override — choose a reason:</p>
-  {["Side effect, not a true allergy — confirmed with patient", "Patient has taken this drug successfully before", "Other"].map((r) => (
-    <label key={r} className="mt-1 flex items-center gap-2 text-sm">
-      <input type="radio" name="overrideReason" checked={overrideReason === r} onChange={() => setOverrideReason(r)} />
-      {r}
-    </label>
-  ))}
-  {overrideReason === "Other" && (
-    <input className="mt-2 w-full rounded border bg-white px-3 py-2 text-black" value={overrideNote} onChange={(e) => setOverrideNote(e.target.value)} placeholder="Type the override reason" />
-  )}
-  </div>
-  </div>
-)}
-<h2 className="mt-2 text-lg font-semibold sm:col-span-4">2 · Quantity {draft.dispenseQty && <span className="text-green-600">✓</span>}</h2>
-        <div className="sm:col-span-2">
-          <label className={labelCls}>Dispense quantity</label>
-          <div className="flex items-center gap-2">
-          <div className="flex-1">
-          <input className={inputCls} value={draft.dispenseQty} placeholder="Total for the bottle" onChange={(e) => set({ dispenseQty: e.target.value })} />
-        </div>
-  <span className="text-sm opacity-70">{unitWord}</span>
-</div>
-        </div>
-        <div className="sm:col-span-2">
-          <label className={labelCls}>Refills</label>
-          <input className={inputCls} value={draft.refills} onChange={(e) => set({ refills: e.target.value })} placeholder="Type 0 if none" />
-        </div>
-        {daysSupply !== null && (wholeDays ? (
-  <p className="text-sm text-green-600 sm:col-span-4">= {daysSupply} days supply ✓</p>
-) : daysSupply <= 14 ? (
-  <p className="text-sm opacity-70 sm:col-span-4">
-    = {daysSupply.toFixed(1)} days supply at this rate. Round to{" "}
-    <button type="button" className="underline" onClick={() => set({ dispenseQty: String(fixLow) })}>{fixLow} ({Math.floor(daysSupply)} days)</button>{" "}or{" "}
-    <button type="button" className="underline" onClick={() => set({ dispenseQty: String(fixHigh) })}>{fixHigh} ({Math.ceil(daysSupply)} days)</button>{" "}if you want whole days.
-  </p>
-) : (
-  <p className="text-sm text-amber-400 sm:col-span-4">
-    {dispN} {unitWord} at {doseN * perDay} per day = {daysSupply.toFixed(1)} days — not whole days. Use{" "}
-    <button type="button" className="underline" onClick={() => set({ dispenseQty: String(fixLow) })}>{fixLow} ({Math.floor(daysSupply)} days)</button>{" "}or{" "}
-    <button type="button" className="underline" onClick={() => set({ dispenseQty: String(fixHigh) })}>{fixHigh} ({Math.ceil(daysSupply)} days)</button>
-  </p>
-))}
-{qwDoses !== null && (
-  <p className="text-sm text-green-600 sm:col-span-4">= {qwDoses} weekly doses ({qwDoses} weeks)</p>
-)}
-{pens !== null && (Number.isInteger(pens) ? (
-  <p className="text-sm opacity-70 sm:col-span-4">({dispN} mL = {pens} pens{pens % 5 === 0 ? ` = ${pens / 5} pack${pens === 5 ? "" : "s"}` : ""})</p>
-) : (
-  <p className="text-sm text-amber-400 sm:col-span-4">Pens are 3 mL each — use {Math.floor(pens) * 3} mL ({Math.floor(pens)} pens) or {Math.ceil(pens) * 3} mL ({Math.ceil(pens)} pens)</p>
-))}
-        <h2 className="mt-2 text-lg font-semibold sm:col-span-4">3 · Directions {(freeform ? !!draft.customDirections?.trim() : !!draft.frequency) && <span className="text-green-600">✓</span>}</h2>
-        <div className="sm:col-span-4">
-  <div className="flex items-center justify-between">
-  <label className={labelCls}>Sig</label>
-  <div className="flex gap-1">
-  <button type="button" onClick={() => setFreeform(false)} className={`rounded border px-3 py-1 text-sm ${!freeform ? "bg-white text-black" : ""}`}>Structured</button>
-  <button type="button" onClick={() => setFreeform(true)} className={`rounded border px-3 py-1 text-sm ${freeform ? "bg-white text-black" : ""}`}>Freeform</button>
-</div>
-  </div>
-  <input className={inputCls} value={sigText} disabled={freeform} placeholder="e.g. 1 cap tid — or tap the helpers below" onChange={(e) => applySig(e.target.value)} />
-  <p className="mt-1 text-xs opacity-70">Reads as: {[draft.doseQty, draft.form, draft.frequency === "PRN" ? `PRN ${draft.prnReason}`.trim() : draft.frequency].filter(Boolean).join(" ") || "—"}</p>
-  {sigUnknown.length > 0 && <p className="mt-1 text-xs text-amber-400">Didn&apos;t understand: {sigUnknown.join(", ")}</p>}
-</div>
-{freeform && (
-  <div className="sm:col-span-4">
-    <label className={labelCls}>Custom directions — printed on the label exactly as typed</label>
-    <textarea className={inputCls} rows={3} value={draft.customDirections ?? ""} placeholder="e.g. Apply a pea-sized amount to the affected area twice daily" onChange={(e) => set({ customDirections: e.target.value })} />
-    <p className="mt-1 text-xs opacity-70">While Freeform is on, the label uses this text and the structured helpers are ignored.</p>
-  </div>
-)}
-        <div className="sm:col-span-2">
-          <label className={labelCls}>Take (quantity per dose)</label>
-          <input className={inputCls} value={draft.doseQty} onChange={(e) => set({ doseQty: e.target.value })} />
-        </div>
-        <div className="sm:col-span-2">
-          <label className={labelCls}>Route</label>
-          <input className={inputCls} value={draft.route} onChange={(e) => set({ route: e.target.value })} />
-        </div>    
-      </div>
-      <div className="mt-5">
-        <span className={labelCls}>Frequency</span>
-        <div className="flex flex-wrap gap-2">
-          {["QD", "QHS", "BID", "TID", "QID", "QOD", "QW", "PRN", "Q4H", "Q6H", "Q8H", "Q12H", "ONCE"].map((code) => (
-            <button key={code} type="button" onClick={() => pickFrequency(code)} className={`rounded border px-3 py-1 text-sm ${draft.frequency === code ? "bg-neutral-700" : ""}`}>
-              {code}
-            </button>
-          ))}
-        </div>
       </div>
 
-      {draft.frequency !== "PRN" && draft.frequency !== "ONCE" && draft.frequency !== "" && !/^Q\d+H$/.test(draft.frequency) && (
-        <div className="mt-4">
-          <span className={labelCls}>Times of day</span>
-          <div className="flex flex-wrap gap-2">
-            {Object.keys(TIME_PHRASES).map((t) => (
-              <button key={t} type="button" onClick={() => toggleTime(t)} className={`rounded border px-3 py-1 text-sm ${draft.times.includes(t) ? "bg-neutral-700" : ""}`}>
-                {t}
-              </button>
-            ))}
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
+        {/* Left column: Medication, Dispense & Supply, Directions */}
+        <div className="space-y-5 lg:col-span-7">
+          {/* Medication */}
+          <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6">
+            <h2 className="text-base font-semibold tracking-tight text-mist-900">
+              Medication {picked && <span className="ml-1 text-emerald-600">✓</span>}
+            </h2>
+            <div className="mt-4 space-y-4">
+              <div className="relative">
+                <label className={labelCls}>Medication</label>
+                <input
+                  className={inputCls}
+                  value={query}
+                  placeholder="Start typing a drug name — e.g. amox 500"
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setListOpen(true);
+                    clearCoding();
+                  }}
+                  onFocus={() => setListOpen(true)}
+                />
+                {query.trim() && !picked && (
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Drug: {parsed.drugText || "—"}
+                    {parsed.strength != null && ` · Strength: ${parsed.strength}`}
+                    {parsed.pair && ` · Combo strength: ${parsed.pair[0]}/${parsed.pair[1]}`}
+                    {parsed.form && ` · Form: ${parsed.form}`}
+                  </p>
+                )}
+                {listOpen && !picked && rx && rxFor === parsed.drugText && (
+                  <div className="absolute z-10 mt-1.5 max-h-80 w-full overflow-auto rounded-lg border border-slate-200 bg-white text-slate-900 shadow-lg ring-1 ring-slate-900/5">
+                    {rx.unavailable ? (
+                      <p className="px-3.5 py-2.5 text-sm text-slate-600">
+                        RxNorm unavailable — keep typing to use free text.
+                      </p>
+                    ) : distinctIngs.length > 1 ? (
+                      <>
+                        <p className="border-b border-slate-100 bg-mist-50/70 px-3.5 py-2 text-xs font-medium text-slate-600">
+                          More than one drug matches — pick the drug first:
+                        </p>
+                        {distinctIngs.map((ing: any) => (
+                          <button
+                            key={ing.rxcui}
+                            type="button"
+                            className="block w-full px-3.5 py-2 text-left text-sm text-slate-800 transition-colors hover:bg-mist-50 hover:text-mist-900"
+                            onClick={() => chooseIngredient(ing)}
+                          >
+                            {ing.name}
+                          </button>
+                        ))}
+                      </>
+                    ) : filtered.singles.length === 0 && filtered.combos.length === 0 ? (
+                      <p className="px-3.5 py-2.5 text-sm text-slate-600">
+                        {distinctIngs.length === 0 ? (
+                          <>No drug matches &quot;{parsed.drugText}&quot; — keep typing, or try the full drug name.</>
+                        ) : (
+                          <>
+                            No {distinctIngs[0]?.name ?? "drug"} products match that strength.
+                            {filtered.available.length > 0 && (
+                              <> Available strengths: {filtered.available.join(", ")}</>
+                            )}
+                          </>
+                        )}
+                      </p>
+                    ) : (
+                      <>
+                        {(filtered.comboIntent ? filtered.combos : filtered.singles).slice(0, 10).map(rowBtn)}
+                        {!filtered.comboIntent && filtered.combos.length > 0 && (
+                          <>
+                            <p className="border-t border-slate-100 bg-mist-50/60 px-3.5 py-1.5 text-xs font-medium text-slate-500">
+                              Combination products — another option
+                            </p>
+                            {filtered.combos.slice(0, 5).map(rowBtn)}
+                          </>
+                        )}
+                        {filtered.comboIntent && filtered.singles.length > 0 && (
+                          <>
+                            <p className="border-t border-slate-100 bg-mist-50/60 px-3.5 py-1.5 text-xs font-medium text-slate-500">
+                              Single-ingredient
+                            </p>
+                            {filtered.singles.slice(0, 5).map(rowBtn)}
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="sm:max-w-sm">
+                <label className={labelCls}>DAW</label>
+                <select
+                  className={inputCls}
+                  value={draft.daw}
+                  onChange={(e) => set({ daw: e.target.value })}
+                >
+                  <option value="0">0 — substitution allowed</option>
+                  <option value="1">1 — dispense as written</option>
+                  <option value="2">2 — patient requested brand</option>
+                </select>
+              </div>
+
+              {picked && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-4 py-3">
+                  <p className="text-sm font-medium text-emerald-900">{draft.rxDisplay} ✓</p>
+                  <p className="mt-0.5 text-xs tabular-nums text-emerald-700">
+                    RxNorm code {draft.rxcui}
+                  </p>
+                </div>
+              )}
+
+              {allergyHit && (
+                <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50/75 p-4">
+                  <p className="text-sm font-semibold text-rose-900">
+                    ⚠ ALLERGY ALERT — {allergyLabelA(allergyHit.allergy)}
+                    {allergyReaction(allergyHit.allergy) ? ` (${allergyReaction(allergyHit.allergy)})` : ""}
+                  </p>
+                  <p className="mt-0.5 text-xs text-rose-700">
+                    Cross-reactivity: {allergyHit.ingredient.charAt(0).toUpperCase() + allergyHit.ingredient.slice(1)} ({allergyHit.via})
+                  </p>
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs font-medium text-rose-800">Override — choose a reason:</p>
+                    {[
+                      "Side effect, not a true allergy — confirmed with patient",
+                      "Patient has taken this drug successfully before",
+                      "Other",
+                    ].map((r) => (
+                      <label
+                        key={r}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rose-200/70 bg-white/85 px-3 py-2 text-xs text-slate-800 transition-colors hover:bg-white"
+                      >
+                        <input
+                          type="radio"
+                          name="overrideReason"
+                          checked={overrideReason === r}
+                          onChange={() => setOverrideReason(r)}
+                          className="accent-rose-600"
+                        />
+                        {r}
+                      </label>
+                    ))}
+                    {overrideReason === "Other" && (
+                      <input
+                        className="mt-2 w-full rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-200/50"
+                        value={overrideNote}
+                        onChange={(e) => setOverrideNote(e.target.value)}
+                        placeholder="Type the override reason"
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Dispense & Supply */}
+          <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6">
+            <h2 className="text-base font-semibold tracking-tight text-mist-900">
+              Dispense &amp; Supply {draft.dispenseQty && <span className="ml-1 text-emerald-600">✓</span>}
+            </h2>
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelCls}>Dispense quantity</label>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <input
+                      className={`${inputCls} tabular-nums`}
+                      value={draft.dispenseQty}
+                      placeholder="Total for the bottle"
+                      onChange={(e) => set({ dispenseQty: e.target.value })}
+                    />
+                  </div>
+                  <span className="shrink-0 text-sm text-slate-500">{unitWord}</span>
+                </div>
+              </div>
+              <div>
+                <label className={labelCls}>Refills</label>
+                <input
+                  className={`${inputCls} tabular-nums`}
+                  value={draft.refills}
+                  onChange={(e) => set({ refills: e.target.value })}
+                  placeholder="Type 0 if none"
+                />
+              </div>
+            </div>
+
+            {daysSupply !== null &&
+              (wholeDays ? (
+                <p className="mt-3 text-sm font-medium tabular-nums text-emerald-700">
+                  = {daysSupply} days supply ✓
+                </p>
+              ) : daysSupply <= 14 ? (
+                <p className="mt-3 text-sm tabular-nums text-slate-600">
+                  = {daysSupply.toFixed(1)} days supply at this rate. Round to{" "}
+                  <button
+                    type="button"
+                    className="font-medium text-mist-700 underline underline-offset-2 hover:text-mist-900"
+                    onClick={() => set({ dispenseQty: String(fixLow) })}
+                  >
+                    {fixLow} ({Math.floor(daysSupply)} days)
+                  </button>{" "}
+                  or{" "}
+                  <button
+                    type="button"
+                    className="font-medium text-mist-700 underline underline-offset-2 hover:text-mist-900"
+                    onClick={() => set({ dispenseQty: String(fixHigh) })}
+                  >
+                    {fixHigh} ({Math.ceil(daysSupply)} days)
+                  </button>{" "}
+                  if you want whole days.
+                </p>
+              ) : (
+                <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm tabular-nums text-amber-800">
+                  {dispN} {unitWord} at {doseN * perDay} per day = {daysSupply.toFixed(1)} days — not whole days. Use{" "}
+                  <button
+                    type="button"
+                    className="font-medium underline underline-offset-2 hover:text-amber-950"
+                    onClick={() => set({ dispenseQty: String(fixLow) })}
+                  >
+                    {fixLow} ({Math.floor(daysSupply)} days)
+                  </button>{" "}
+                  or{" "}
+                  <button
+                    type="button"
+                    className="font-medium underline underline-offset-2 hover:text-amber-950"
+                    onClick={() => set({ dispenseQty: String(fixHigh) })}
+                  >
+                    {fixHigh} ({Math.ceil(daysSupply)} days)
+                  </button>
+                </p>
+              ))}
+            {qwDoses !== null && (
+              <p className="mt-3 text-sm font-medium tabular-nums text-emerald-700">
+                = {qwDoses} weekly doses ({qwDoses} weeks)
+              </p>
+            )}
+            {pens !== null &&
+              (Number.isInteger(pens) ? (
+                <p className="mt-3 text-sm tabular-nums text-slate-600">
+                  ({dispN} mL = {pens} pens
+                  {pens % 5 === 0 ? ` = ${pens / 5} pack${pens === 5 ? "" : "s"}` : ""})
+                </p>
+              ) : (
+                <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm tabular-nums text-amber-800">
+                  Pens are 3 mL each — use {Math.floor(pens) * 3} mL ({Math.floor(pens)} pens) or{" "}
+                  {Math.ceil(pens) * 3} mL ({Math.ceil(pens)} pens)
+                </p>
+              ))}
+          </section>
+
+          {/* Patient Directions (Sig) */}
+          <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6">
+            <h2 className="text-base font-semibold tracking-tight text-mist-900">
+              Patient Directions (Sig){" "}
+              {(freeform ? !!draft.customDirections?.trim() : !!draft.frequency) && (
+                <span className="ml-1 text-emerald-600">✓</span>
+              )}
+            </h2>
+
+            <div className="mt-4 space-y-5">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-slate-600">Sig</label>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setFreeform(false)}
+                      className={`rounded-lg border px-3 py-1 text-xs transition-colors ${
+                        !freeform
+                          ? "border-mist-600 bg-mist-600 font-semibold text-white shadow-xs"
+                          : "border-slate-200 bg-slate-50/70 font-medium text-slate-700 hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+                      }`}
+                    >
+                      Structured
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFreeform(true)}
+                      className={`rounded-lg border px-3 py-1 text-xs transition-colors ${
+                        freeform
+                          ? "border-mist-600 bg-mist-600 font-semibold text-white shadow-xs"
+                          : "border-slate-200 bg-slate-50/70 font-medium text-slate-700 hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+                      }`}
+                    >
+                      Freeform
+                    </button>
+                  </div>
+                </div>
+                <input
+                  className={inputCls}
+                  value={sigText}
+                  disabled={freeform}
+                  placeholder="e.g. 1 cap tid — or tap the helpers below"
+                  onChange={(e) => applySig(e.target.value)}
+                />
+                <p className="mt-1.5 text-xs text-slate-500">
+                  Reads as:{" "}
+                  {[
+                    draft.doseQty,
+                    draft.form,
+                    draft.frequency === "PRN" ? `PRN ${draft.prnReason}`.trim() : draft.frequency,
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || "—"}
+                </p>
+                {sigUnknown.length > 0 && (
+                  <p className="mt-1 text-xs font-medium text-amber-700">
+                    Didn&apos;t understand: {sigUnknown.join(", ")}
+                  </p>
+                )}
+              </div>
+
+              {freeform && (
+                <div>
+                  <label className={labelCls}>
+                    Custom directions — printed on the label exactly as typed
+                  </label>
+                  <textarea
+                    className={inputCls}
+                    rows={3}
+                    value={draft.customDirections ?? ""}
+                    placeholder="e.g. Apply a pea-sized amount to the affected area twice daily"
+                    onChange={(e) => set({ customDirections: e.target.value })}
+                  />
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    While Freeform is on, the label uses this text and the structured helpers are ignored.
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelCls}>Take (quantity per dose)</label>
+                  <input
+                    className={`${inputCls} tabular-nums`}
+                    value={draft.doseQty}
+                    onChange={(e) => set({ doseQty: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Route</label>
+                  <input
+                    className={inputCls}
+                    value={draft.route}
+                    onChange={(e) => set({ route: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="block text-xs font-medium text-slate-600">Frequency</span>
+                  {draft.frequency && (
+                    <span className="text-xs text-slate-500">
+                      {{
+                        QD: "Once daily",
+                        QAM: "Every morning",
+                        BID: "Twice daily",
+                        TID: "Three times daily",
+                        QID: "Four times daily",
+                        QHS: "At bedtime",
+                        Q4H: "Every 4 hours",
+                        Q6H: "Every 6 hours",
+                        Q8H: "Every 8 hours",
+                        Q12H: "Every 12 hours",
+                        PRN: "As needed",
+                        ONCE: "Single dose",
+                        QOD: "Every other day",
+                        QW: "Once weekly",
+                      }[draft.frequency] ??
+                        (/^Q(\d+)H$/.test(draft.frequency)
+                          ? `Every ${draft.frequency.slice(1, -1)} hours`
+                          : draft.frequency)}
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  {(
+                    [
+                      ["Daily", ["QD", "BID", "TID", "QID", "QHS"]],
+                      ["Hourly", ["Q4H", "Q6H", "Q8H", "Q12H"]],
+                      ["Other", ["PRN", "ONCE", "QOD", "QW"]],
+                    ] as const
+                  ).map(([group, codes]) => (
+                    <div key={group} className="flex items-center gap-2.5">
+                      <span className="w-16 shrink-0 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                        {group}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {codes.map((code) => (
+                          <button
+                            key={code}
+                            type="button"
+                            onClick={() => pickFrequency(code)}
+                            className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
+                              draft.frequency === code
+                                ? "border-mist-600 bg-mist-600 font-semibold text-white shadow-xs"
+                                : "border-slate-200 bg-slate-50/70 font-medium text-slate-700 hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+                            }`}
+                          >
+                            {code}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {draft.frequency !== "PRN" &&
+                draft.frequency !== "ONCE" &&
+                draft.frequency !== "" &&
+                !/^Q\d+H$/.test(draft.frequency) && (
+                  <div>
+                    <span className={labelCls}>Times of day</span>
+                    <div className="flex flex-wrap gap-2">
+                      {Object.keys(TIME_PHRASES).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => toggleTime(t)}
+                          className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
+                            draft.times.includes(t)
+                              ? "border-mist-600 bg-mist-600 font-semibold text-white shadow-xs"
+                              : "border-slate-200 bg-slate-50/70 font-medium text-slate-700 hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {draft.frequency === "PRN" && (
+                <div>
+                  <label className={labelCls}>As needed for</label>
+                  <input
+                    className={inputCls}
+                    value={draft.prnReason}
+                    onChange={(e) => set({ prnReason: e.target.value })}
+                    placeholder="e.g. pain"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className={labelCls}>Meal timing</label>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    ["", "None"],
+                    ["with meals", "With meals"],
+                    ["before meals", "Before meals"],
+                    ["on an empty stomach", "On an empty stomach"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => set({ modifier: value })}
+                      className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
+                        (draft.modifier ?? "") === value
+                          ? "border-mist-600 bg-mist-600 font-semibold text-white shadow-xs"
+                          : "border-slate-200 bg-slate-50/70 font-medium text-slate-700 hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className={labelCls}>Notes for the patient</label>
+                <input
+                  className={inputCls}
+                  value={draft.notes}
+                  onChange={(e) => set({ notes: e.target.value })}
+                  placeholder="e.g. Take with food"
+                />
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* Right column: Sticky Pharmacy Label Preview + Submit CTA + FHIR Inspector */}
+        <aside className="space-y-4 self-start lg:sticky lg:top-6 lg:col-span-5">
+          <div className="overflow-hidden rounded-xl border-2 border-mist-200 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.06)]">
+            <div className="flex items-center justify-between border-b border-mist-200/80 bg-mist-50 px-5 py-3">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-mist-800">
+                Pharmacy label preview
+              </p>
+              <p className="text-xs tabular-nums text-slate-600">
+                Written: {fmtDob(todayLocal())}
+              </p>
+            </div>
+            <div className="space-y-3 p-5 text-slate-900">
+              <div className="border-b border-slate-100 pb-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Patient
+                </p>
+                <p className="mt-0.5 text-base font-semibold text-mist-900">
+                  {patient.name?.[0]?.family}, {patient.name?.[0]?.given?.join(" ")}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Medication
+                </p>
+                <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                  {(draft.rxDisplay ?? `${draft.drugName} ${draft.strength}`.trim()) || (
+                    <span className="font-normal text-slate-400">No medication selected</span>
+                  )}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Directions
+                </p>
+                <p className="mt-1 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3.5 py-2.5 text-[15px] font-medium leading-relaxed text-slate-900">
+                  {freeform && draft.customDirections?.trim()
+                    ? draft.customDirections
+                    : sigPreview(draft)}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs tabular-nums">
+                <div className="rounded-lg bg-mist-50/60 px-3 py-2">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Quantity
+                  </span>
+                  <span className="mt-0.5 block text-sm font-semibold text-mist-900">
+                    {draft.dispenseQty || "—"} {unitWord}
+                  </span>
+                </div>
+                <div className="rounded-lg bg-mist-50/60 px-3 py-2">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Refills
+                  </span>
+                  <span className="mt-0.5 block text-sm font-semibold text-mist-900">
+                    {draft.refills === "" ? "—" : draft.refills}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
 
-      {draft.frequency === "PRN" && (
-        <div className="mt-4">
-          <label className={labelCls}>As needed for</label>
-          <input className={inputCls} value={draft.prnReason} onChange={(e) => set({ prnReason: e.target.value })} placeholder="e.g. pain" />
-        </div>
-      )}
+          {submitted ? (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+              <p className="text-sm font-semibold text-emerald-900">Order placed ✓</p>
+              <div className="mt-2.5 flex flex-col gap-2.5">
+                <Link
+                  href={`/patients/${id}`}
+                  className="text-sm font-medium text-mist-700 no-underline transition-colors hover:text-mist-900"
+                >
+                  Back to chart to see it in the medication list →
+                </Link>
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="w-fit rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:border-mist-300 hover:bg-mist-50"
+                >
+                  Place another order
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              {allergies.length === 0 && (
+                <label className="mb-3 flex cursor-pointer items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-xs text-amber-950">
+                  <input
+                    type="checkbox"
+                    checked={ackAllergy}
+                    onChange={(e) => setAckAllergy(e.target.checked)}
+                    className="accent-mist-600"
+                  />
+                  Allergy status confirmed with patient (none recorded on chart)
+                </label>
+              )}
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={submitOrder}
+                className="w-full rounded-xl bg-mist-600 px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-mist-700 disabled:pointer-events-none disabled:opacity-50"
+              >
+                {submitting ? "Placing order…" : "Submit order"}
+              </button>
+              {submitError && (
+                <p className="mt-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+                  {submitError}
+                </p>
+              )}
+            </div>
+          )}
 
-      <div className="sm:col-span-4">
-          <label className="text-sm opacity-80">Meal timing</label>
-        <div className="mt-1 flex flex-wrap gap-2">
-          {[["", "None"], ["with meals", "With meals"], ["before meals", "Before meals"], ["on an empty stomach", "On an empty stomach"]].map(([value, label]) => (
-      <button key={label} type="button" onClick={() => set({ modifier: value })} className={`rounded border px-3 py-1 text-sm ${(draft.modifier ?? "") === value ? "bg-white text-black" : ""}`}>{label}</button>))}
-        </div>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setShowPayload((s) => !s)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
+            >
+              <span aria-hidden="true" className="font-mono text-[11px] text-slate-400">
+                &lt;/&gt;
+              </span>
+              {showPayload ? "Hide FHIR payload" : "Inspect FHIR payload"}
+            </button>
+
+            {showPayload && (
+              <pre className="mt-3 max-h-96 overflow-auto rounded-xl border border-slate-200/90 bg-white p-4 font-mono text-xs text-slate-800 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                {JSON.stringify(buildMedicationRequest(draft, id), null, 2)}
+              </pre>
+            )}
+          </div>
+        </aside>
       </div>
-
-      <div className="mt-4">
-        <label className={labelCls}>Notes for the patient</label>
-        <input className={inputCls} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="e.g. Take with food" />
-      </div>
-{allergies.length === 0 && (
-  <label className="mt-4 flex items-center gap-2">
-    <input type="checkbox" checked={ackAllergy} onChange={(e) => setAckAllergy(e.target.checked)} />
-    Allergy status confirmed with patient (none recorded on chart)
-  </label>
-)}
-
-      <div className="mt-6 rounded border bg-white p-4 text-black shadow">
-  <p className="text-xs uppercase tracking-wide text-gray-500">Pharmacy label preview</p>
-  <p className="mt-1 font-semibold">{patient.name?.[0]?.family}, {patient.name?.[0]?.given?.join(" ")}</p>
-  <p className="text-sm">Written: {fmtDob(todayLocal())}</p>
-  <p className="font-semibold">{draft.rxDisplay ?? `${draft.drugName} ${draft.strength}`.trim()}</p>
-  <p className="text-sm">Qty: {draft.dispenseQty || "—"} {unitWord}</p>
-  <p className="mt-1">{freeform && draft.customDirections?.trim() ? draft.customDirections : sigPreview(draft)}</p>
-  <p className="text-sm">Refills: {draft.refills === "" ? "—" : draft.refills}</p>
-      </div>
-
-      <button type="button" onClick={() => setShowPayload((s) => !s)} className="mt-4 rounded border px-3 py-1 text-sm">
-        {showPayload ? "Hide" : "Show"} FHIR payload
-      </button>
-      {showPayload && (
-        <pre className="mt-3 overflow-auto rounded border border-slate-200 p-3 text-xs">
-          {JSON.stringify(buildMedicationRequest(draft, id), null, 2)}
-        </pre>
-      )}
-        {submitted ? (
-  <div className="mt-6 rounded border texborder-green-200 bg-green-50 px-3 py-2">
-    <p className="text-green-800">Order placed ✓</p>
-    <Link href={`/patients/${id}`} className="text-sm underline">Back to chart to see it in the medication list →</Link>
-    <button type="button" onClick={resetForm} className="mt-2 block text-sm underline">Place another order</button>
-    </div>) : (
-  <div className="mt-6">
-    <button type="button" disabled={submitting} onClick={submitOrder} className="rounded-lg bg-mist-600 px-4 py-2 text-white hover:bg-mist-700 disabled:opacity-50">{submitting ? "Placing order…" : "Submit order"}</button>
-    {submitError && <p className="mt-2 text-sm text-red-400">{submitError}</p>}
-  </div>
-)}
     </main>
   );
 }

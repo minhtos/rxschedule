@@ -74,12 +74,13 @@ export default function PatientForm({
 };
 
 
-  const inputCls = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900";
-  const labelCls = "mb-1 block text-sm text-slate-600";
+  const inputCls =
+    "w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-mist-500 focus:outline-none focus:ring-2 focus:ring-mist-200";
+  const labelCls = "mb-1.5 block text-xs font-medium text-slate-600";
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="grid grid-cols-2 gap-4">
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className={labelCls}>Last name</label>
           <input value={v.family} onChange={set("family")} className={inputCls} />
@@ -90,7 +91,7 @@ export default function PatientForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className={labelCls}>Gender</label>
           <select value={v.gender} onChange={set("gender")} className={inputCls}>
@@ -108,20 +109,20 @@ export default function PatientForm({
             value={v.birthDate}
             max={todayIso()}
             onChange={set("birthDate")}
-            className={inputCls}
+            className={`${inputCls} tabular-nums`}
           />
         </div>
       </div>
 
-      <fieldset className="space-y-4 rounded-lg border border-slate-200 p-4">
-        <legend className="px-1 text-sm text-slate-600">
-          Address (optional — shown in the patient list)
+      <fieldset className="space-y-4 rounded-xl border border-slate-200/90 bg-mist-50/40 p-4 sm:p-5">
+        <legend className="px-1.5 text-xs font-medium text-slate-600">
+          Address (optional)
         </legend>
         <div>
           <label className={labelCls}>Street</label>
           <input value={v.line} onChange={set("line")} className={inputCls} />
         </div>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
             <label className={labelCls}>City</label>
             <input value={v.city} onChange={set("city")} className={inputCls} />
@@ -135,21 +136,27 @@ export default function PatientForm({
             <input
               value={v.postalCode}
               onChange={set("postalCode")}
-              className={inputCls}
+              className={`${inputCls} tabular-nums`}
             />
           </div>
         </div>
       </fieldset>
 
-      {error && <p className="text-red-600">{error}</p>}
+      {error && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+          {error}
+        </p>
+      )}
 
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded-lg bg-mist-600 px-4 py-2 text-white hover:bg-mist-700 disabled:opacity-40"
-      >
-        {saving ? "Saving…" : submitLabel}
-      </button>
+      <div className="pt-1">
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-lg bg-mist-600 px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-mist-700 disabled:pointer-events-none disabled:opacity-40"
+        >
+          {saving ? "Saving…" : submitLabel}
+        </button>
+      </div>
     </form>
   );
 }
