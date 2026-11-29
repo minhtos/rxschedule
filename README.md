@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RxSchedule
 
-## Getting Started
+Provider medication ordering with plain-language patient schedules, built on FHIR R4.
 
-First, run the development server:
+- **Live demo:** https://rxschedule-two.vercel.app
+- **Context:** Built for the Medblocks FHIR Challenge. Synthetic data only — prototype, not a deployable EHR.
 
+## What it does
+- **Patient Directory & Registration:** Search patients by last name, `"Last, First"`, birth year, or `MM/DD/YYYY`, and register new patients with a duplicate check before creation.
+- **Patient Chart:** Displays allergy banners, vitals with trend charts, past visits, active conditions, and current medications.
+- **Medication Ordering (`New Order`):** RxNorm drug lookup, structured Sig builder with clinical frequency presets, live pharmacy label preview, allergy cross-reactivity alert with required override documentation, and an inspectable FHIR `MedicationRequest` payload.
+- **RxSchedule Printout:** Generates a printable daily pill schedule grid (Morning / Noon / Evening / Bedtime) from active `MedicationRequest` resources, alongside weekly and as-needed regimens.
+
+## Key Design Choices
+- **No Hard-Deleting Prescriptions:** Orders are discontinued, cancelled, or marked `entered-in-error` via status updates rather than `DELETE` calls, preserving audit history like a real pharmacy system.
+- **Locked-Down Server FHIR Proxy:** The FHIR bearer token stays strictly on the server. The browser talks only to `/api/fhir`, an allowlisted proxy that permits only required FHIR resource types and blocks `DELETE` and path traversal.
+- **Targeted FHIR Queries:** Fetches only what each view needs using `_count` limits, category filters, and parallel requests.
+- **Allergy Safety Gate:** Prescriptions cannot be submitted until patient allergy status is confirmed or an explicit clinical override reason is documented.
+
+## Demo Patients
+- **Marcus Delaney:** Simple 3-medication regimen.
+- **Evelyn Marlowe:** Complex regimen with a documented penicillin allergy (demonstrates cross-reactivity CDS alert).
+- **Priya Raman:** Weekly injectable (`tirzepatide`), scheduled oral medication (`metformin`), and as-needed (`ondansetron`).
+
+## Tech Stack
+- Next.js (App Router), TypeScript, Tailwind CSS
+- FHIR R4 (Medblocks Sandbox), NLM RxNav / RxNorm API
+
+## Run Locally
 ```bash
+npm install
+# Create .env.local with FHIR_BASE_URL and FHIR_TOKEN (never commit this file)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
