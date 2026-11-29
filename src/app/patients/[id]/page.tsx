@@ -83,6 +83,12 @@ function medSig(m: any): string {
   return m?.dosageInstruction?.[0]?.text ?? "";
 }
 
+function medOverrideNote(m: any): string {
+  const notes: { text?: string }[] = Array.isArray(m?.note) ? m.note : [];
+  const match = notes.find((n) => /^allergy override\b/i.test(n?.text?.trim() ?? ""));
+  return match?.text?.trim() ?? "";
+}
+
 function medTiming(mr: any) {
   return mr?.dosageInstruction?.[0]?.timing?.repeat ?? {};
 }
@@ -708,6 +714,7 @@ const tiles = [
           <ul className="mt-4 space-y-2">
             {activeMeds.map((m) => {
               const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+              const overrideNote = medOverrideNote(m);
               return (
                 <li
                   key={m.id}
@@ -723,6 +730,9 @@ const tiles = [
                   </div>
                   {medSig(m) && (
                     <div className="mt-0.5 text-sm text-slate-600">{medSig(m)}</div>
+                  )}
+                  {overrideNote && (
+                    <p className="mt-1 text-xs font-medium text-amber-800">{overrideNote}</p>
                   )}
                 </li>
               );
@@ -900,29 +910,35 @@ const tiles = [
           <p className="mt-3 text-sm text-slate-600">No medication history.</p>
         ) : (
           <ul className="mt-4 space-y-2">
-            {medRequests.map((m) => (
-              <li
-                key={m.id}
-                className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-4 py-3 transition-colors hover:border-mist-200 hover:bg-mist-50/40"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-mist-900">{medLabel(m)}</span>
-                  <span className="rounded-full border border-mist-200 bg-mist-50 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-mist-800">
-                    {m.status ?? "unknown"}
-                  </span>
-                </div>
-                <div className="mt-0.5 text-sm text-slate-600">
-                  {m.authoredOn ? (
-                    <span className="text-xs tabular-nums text-slate-500">
-                      Ordered {displayDob(m.authoredOn.slice(0, 10))}
+            {medRequests.map((m) => {
+              const overrideNote = medOverrideNote(m);
+              return (
+                <li
+                  key={m.id}
+                  className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-4 py-3 transition-colors hover:border-mist-200 hover:bg-mist-50/40"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-mist-900">{medLabel(m)}</span>
+                    <span className="rounded-full border border-mist-200 bg-mist-50 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-mist-800">
+                      {m.status ?? "unknown"}
                     </span>
-                  ) : (
-                    ""
+                  </div>
+                  <div className="mt-0.5 text-sm text-slate-600">
+                    {m.authoredOn ? (
+                      <span className="text-xs tabular-nums text-slate-500">
+                        Ordered {displayDob(m.authoredOn.slice(0, 10))}
+                      </span>
+                    ) : (
+                      ""
+                    )}
+                    {medSig(m) ? ` · ${medSig(m)}` : ""}
+                  </div>
+                  {overrideNote && (
+                    <p className="mt-1 text-xs font-medium text-amber-800">{overrideNote}</p>
                   )}
-                  {medSig(m) ? ` · ${medSig(m)}` : ""}
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Section>
