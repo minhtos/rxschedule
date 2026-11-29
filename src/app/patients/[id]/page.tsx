@@ -2,6 +2,7 @@
 
 import { Suspense, use, useEffect, useState } from "react";
 import Link from "next/link";
+import { findMedAllergyConflict } from "@/lib/allergy";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRes = Record<string, any>;
@@ -50,8 +51,19 @@ function isNkda(a: any): boolean {
   return label.includes("no known allerg");
 }
 
+function clean(s?: string): string {
+  return (s ?? "").replace(
+    /\s*\((procedure|disorder|finding|situation|environment|regime\/therapy|observable entity|substance|product)\)\s*$/i,
+    ""
+  );
+}
+
+function cap(s: string): string {
+  return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
 function conditionLabel(c: any): string {
-  return c?.code?.coding?.[0]?.display ?? c?.code?.text ?? "Condition";
+  return clean(c?.code?.coding?.[0]?.display ?? c?.code?.text ?? "Condition");
 }
 
 function conditionOnset(c: any): string {
@@ -61,9 +73,9 @@ function conditionOnset(c: any): string {
 
 function medLabel(m: any): string {
   const cc = m?.medicationCodeableConcept;
-  if (cc) return cc.coding?.[0]?.display ?? cc.text ?? "Medication";
+  if (cc) return cap(cc.coding?.[0]?.display ?? cc.text ?? "Medication");
   const ref = m?.medicationReference;
-  if (ref) return ref.display ?? "Medication";
+  if (ref) return cap(ref.display ?? "Medication");
   return "Medication";
 }
 
@@ -346,6 +358,12 @@ function PatientDetailInner({
     .catch((e) => setError(e.message));
 }, [id]);
 
+  useEffect(() => {
+    if (patient) {
+      document.title = `${displayName(patient)} — RxSchedule`;
+    }
+  }, [patient]);
+
   if (error)
     return (
       <main className="mx-auto max-w-5xl p-8">
@@ -364,10 +382,17 @@ const visibleConditions = conditions.filter((c) => {
   const v = c?.verificationStatus?.coding?.[0]?.code;
   return v !== "refuted" && v !== "entered-in-error";
 });
+const isPrn = (mr: any) =>
+  !!(
+    mr?.dosageInstruction?.[0]?.asNeededBoolean ||
+    mr?.dosageInstruction?.[0]?.asNeededCodeableConcept
+  );
+
 const activeMeds = medRequests.filter((m) => m.status === "active");
-const gridMeds = activeMeds.filter(isGridMed);
-const weeklyMeds = activeMeds.filter((m) => !isGridMed(m) && isWeeklyMed(m));
-const otherMeds = activeMeds.filter((m) => !isGridMed(m) && !isWeeklyMed(m));
+const gridMeds = activeMeds.filter((m) => !isPrn(m) && isGridMed(m));
+const weeklyMeds = activeMeds.filter((m) => !isPrn(m) && !isGridMed(m) && isWeeklyMed(m));
+const prnMeds = activeMeds.filter(isPrn);
+const otherMeds = activeMeds.filter((m) => !isGridMed(m) && !isWeeklyMed(m) && !isPrn(m));
 const anyTiming = activeMeds.some((m) => m.dosageInstruction?.length);
 const DAY_NAMES: Record<string, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 const nowD = new Date();
@@ -460,9 +485,21 @@ const tiles = [
       <div className="sticky top-3 z-10 rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 print:static print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <Link
           href="/"
-          className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700 print:hidden"
+          className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700 print:hidden"
         >
-          ← Back to patients
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-3.5 w-3.5"
+          >
+            <path d="M10.5 3.5L6 8l4.5 4.5" />
+          </svg>
+          Back to patients
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -478,9 +515,9 @@ const tiles = [
                 DOB {displayDob(patient.birthDate)}
               </span>
             </p>
-            {(patientPhone(patient) || patientAddress(patient)) && (
+            {(patientAddress(patient) || patientPhone(patient)) && (
               <p className="mt-1 text-sm text-slate-600 print:text-black">
-                {[patientPhone(patient), patientAddress(patient)].filter(Boolean).join(" · ")}
+                {[patientAddress(patient), patientPhone(patient)].filter(Boolean).join(" · ")}
               </p>
             )}
           </div>
@@ -622,15 +659,17 @@ const tiles = [
                 </span>{" "}
                 <span className="text-slate-400">·</span>{" "}
                 <span className="font-medium text-slate-800">
-                  {en.type?.[0]?.coding?.[0]?.display ??
-                    en.type?.[0]?.text ??
-                    en.class?.display ??
-                    "Visit"}
+                  {clean(
+                    en.type?.[0]?.coding?.[0]?.display ??
+                      en.type?.[0]?.text ??
+                      en.class?.display ??
+                      "Visit"
+                  )}
                 </span>
                 {en.reasonCode?.[0]?.coding?.[0]?.display && (
                   <span className="text-slate-600">
                     {" "}
-                    — {en.reasonCode[0].coding[0].display}
+                    — {clean(en.reasonCode[0].coding[0].display)}
                   </span>
                 )}
               </li>
@@ -667,17 +706,27 @@ const tiles = [
           <p className="mt-3 text-sm text-slate-600">No active medications.</p>
         ) : (
           <ul className="mt-4 space-y-2">
-            {activeMeds.map((m) => (
-              <li
-                key={m.id}
-                className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-4 py-3 transition-colors hover:border-mist-200 hover:bg-mist-50/40"
-              >
-                <div className="text-sm font-medium text-mist-900">{medLabel(m)}</div>
-                {medSig(m) && (
-                  <div className="mt-0.5 text-sm text-slate-600">{medSig(m)}</div>
-                )}
-              </li>
-            ))}
+            {activeMeds.map((m) => {
+              const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+              return (
+                <li
+                  key={m.id}
+                  className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-4 py-3 transition-colors hover:border-mist-200 hover:bg-mist-50/40"
+                >
+                  <div className="text-sm font-medium text-mist-900">
+                    {medLabel(m)}
+                    {conflictName && (
+                      <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
+                        Allergy conflict: {conflictName}
+                      </span>
+                    )}
+                  </div>
+                  {medSig(m) && (
+                    <div className="mt-0.5 text-sm text-slate-600">{medSig(m)}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Section>
@@ -736,29 +785,37 @@ const tiles = [
                     </tr>
                   </thead>
                   <tbody>
-                    {gridMeds.map((m) => (
-                      <tr
-                        key={m.id}
-                        className="transition-colors hover:bg-mist-50/50 print:hover:bg-transparent"
-                      >
-                        <td className="border border-slate-200 px-3 py-2.5 text-slate-900 print:border-slate-500 print:px-2 print:py-1 print:text-black">
-                          <span className="font-medium print:font-normal">{medLabel(m)}</span>
-                          {m.reasonCode?.[0]?.text && (
-                            <span className="block text-xs text-slate-600">
-                              {m.reasonCode[0].text}
-                            </span>
-                          )}
-                        </td>
-                        {DAY_SLOTS.map((s) => (
-                          <td
-                            key={s}
-                            className="border border-slate-200 px-3 py-2.5 text-center font-medium tabular-nums text-mist-900 print:border-slate-500 print:px-2 print:py-1 print:font-normal print:text-black"
-                          >
-                            {medWhen(m).includes(s) ? medDose(m) : ""}
+                    {gridMeds.map((m) => {
+                      const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+                      return (
+                        <tr
+                          key={m.id}
+                          className="transition-colors hover:bg-mist-50/50 print:hover:bg-transparent"
+                        >
+                          <td className="border border-slate-200 px-3 py-2.5 text-slate-900 print:border-slate-500 print:px-2 print:py-1 print:text-black">
+                            <span className="font-medium print:font-normal">{medLabel(m)}</span>
+                            {conflictName && (
+                              <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
+                                Allergy conflict: {conflictName}
+                              </span>
+                            )}
+                            {m.reasonCode?.[0]?.text && (
+                              <span className="block text-xs text-slate-600">
+                                {m.reasonCode[0].text}
+                              </span>
+                            )}
                           </td>
-                        ))}
-                      </tr>
-                    ))}
+                          {DAY_SLOTS.map((s) => (
+                            <td
+                              key={s}
+                              className="border border-slate-200 px-3 py-2.5 text-center font-medium tabular-nums text-mist-900 print:border-slate-500 print:px-2 print:py-1 print:font-normal print:text-black"
+                            >
+                              {medWhen(m).includes(s) ? medDose(m) : ""}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -767,30 +824,70 @@ const tiles = [
               <div className="mt-4">
                 <p className="text-sm font-semibold text-mist-900 print:text-black">Weekly</p>
                 <ul className="mt-1 space-y-1 text-sm text-slate-700 print:text-black">
-                  {weeklyMeds.map((m) => (
-                    <li key={m.id}>
-                      {medLabel(m)} —{" "}
-                      {(medTiming(m)?.dayOfWeek ?? [])
-                        .map((d: string) => DAY_NAMES[d] ?? d)
-                        .join(", ")}
-                      {medSig(m) ? ` · ${medSig(m)}` : ""}
-                    </li>
-                  ))}
+                  {weeklyMeds.map((m) => {
+                    const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+                    return (
+                      <li key={m.id}>
+                        {medLabel(m)}
+                        {conflictName && (
+                          <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
+                            Allergy conflict: {conflictName}
+                          </span>
+                        )}{" "}
+                        —{" "}
+                        {(medTiming(m)?.dayOfWeek ?? [])
+                          .map((d: string) => DAY_NAMES[d] ?? d)
+                          .join(", ")}
+                        {medSig(m) ? ` · ${medSig(m)}` : ""}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+            {prnMeds.length > 0 && (
+              <div className="mt-4">
+                <p className="text-sm font-semibold text-mist-900 print:text-black">
+                  As needed
+                </p>
+                <ul className="mt-1 space-y-1 text-sm text-slate-700 print:text-black">
+                  {prnMeds.map((m) => {
+                    const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+                    return (
+                      <li key={m.id}>
+                        {medLabel(m)}
+                        {conflictName && (
+                          <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
+                            Allergy conflict: {conflictName}
+                          </span>
+                        )}
+                        {medSig(m) ? ` — ${medSig(m)}` : ""}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
             {otherMeds.length > 0 && (
               <div className="mt-4">
                 <p className="text-sm font-semibold text-mist-900 print:text-black">
-                  As needed &amp; other timing
+                  Other timing
                 </p>
                 <ul className="mt-1 space-y-1 text-sm text-slate-700 print:text-black">
-                  {otherMeds.map((m) => (
-                    <li key={m.id}>
-                      {medLabel(m)}
-                      {medSig(m) ? ` — ${medSig(m)}` : ""}
-                    </li>
-                  ))}
+                  {otherMeds.map((m) => {
+                    const conflictName = findMedAllergyConflict(medLabel(m), realAllergies);
+                    return (
+                      <li key={m.id}>
+                        {medLabel(m)}
+                        {conflictName && (
+                          <span className="ml-2 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800 print:border-black print:bg-white print:text-black">
+                            Allergy conflict: {conflictName}
+                          </span>
+                        )}
+                        {medSig(m) ? ` — ${medSig(m)}` : ""}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
@@ -831,7 +928,7 @@ const tiles = [
       </Section>
 
       <p className="mt-6 hidden text-sm print:block">
-        Prepared from your medication list — confirm with your pharmacist.
+        Prepared {new Date().toLocaleDateString("en-US")} from your medication list — confirm with your pharmacist.
       </p>
     </main>
   );

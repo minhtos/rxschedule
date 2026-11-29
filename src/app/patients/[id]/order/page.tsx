@@ -2,6 +2,7 @@
 
 import { Suspense, use, useEffect, useState } from "react";
 import Link from "next/link";
+import { checkAllergy } from "@/lib/allergy";
 
 type OrderDraft = {
   drugName: string;
@@ -118,6 +119,7 @@ function buildMedicationRequest(d: OrderDraft, patientId: string) {
       {
         text: sigPreview(d),
         timing: { repeat: buildRepeat(d) },
+        ...(d.frequency === "PRN" ? { asNeededBoolean: true } : {}),
         route: { text: d.route },
         doseAndRate: [
           { doseQuantity: { value: Number(d.doseQty) || 1, unit: d.form === "liquid" ? "mL" : d.form } },
@@ -275,46 +277,18 @@ function fmtDob(iso?: string): string {
   return `${m}/${d}/${y}`;
 }
 
+function doseUnit(name: string): string {
+  const n = name.toLowerCase();
+  if (/injector|pen\b|syringe/.test(n)) return "pens";
+  if (/capsule/.test(n)) return "capsules";
+  if (/tablet/.test(n)) return "tablets";
+  if (/solution|suspension|syrup|elixir/.test(n)) return "mL";
+  if (/patch/.test(n)) return "patches";
+  return "units";
+}
+
 function allergyLabelA(a: any): string {
   return a?.code?.coding?.[0]?.display ?? a?.code?.text ?? "Allergy";
-}
-
-const ALLERGY_CLASSES: Record<string, string[]> = {
-  penicillin: ["penicillin", "amoxicillin", "ampicillin", "dicloxacillin", "nafcillin", "oxacillin", "piperacillin"],
-  cephalosporin: ["cephalexin", "cefazolin", "ceftriaxone", "cefuroxime", "cefdinir", "cefepime"],
-  sulfonamide: ["sulfamethoxazole", "sulfasalazine", "sulfadiazine"],
-};
-
-function allergyNames(a: any): string[] {
-  const out: string[] = [];
-  const text = (a?.code?.text ?? "").toLowerCase();
-  if (text) out.push(text);
-  for (const c of a?.code?.coding ?? []) {
-    if (c?.display) out.push(String(c.display).toLowerCase());
-  }
-  return out;
-}
-
-function checkAllergy(ingNames: string[], allergies: any[]) {
-  const ings = ingNames.map((s) => s.toLowerCase());
-  for (const a of allergies) {
-    const names = allergyNames(a);
-    for (const ing of ings) {
-      if (names.some((n) => n.includes(ing) || ing.includes(n))) {
-        return { allergy: a, ingredient: ing, via: "name match" };
-      }
-      for (const [cls, members] of Object.entries(ALLERGY_CLASSES)) {
-        const allergenInClass =
-          names.some((n) => n.includes(cls)) ||
-          names.some((n) => members.some((m) => n.includes(m) || m.includes(n)));
-        const drugInClass = members.some((m) => ing.includes(m) || m.includes(ing));
-        if (allergenInClass && drugInClass) {
-          return { allergy: a, ingredient: ing, via: `${cls} class` };
-        }
-      }
-    }
-  }
-  return null;
 }
 
 function allergyReaction(a: any): string {
@@ -401,6 +375,13 @@ useEffect(() => {
       cancelled = true;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (patient) {
+      const fullName = `${patient.name?.[0]?.family ?? ""}, ${patient.name?.[0]?.given?.join(" ") ?? ""}`.trim();
+      document.title = `New Order · ${fullName} — RxSchedule`;
+    }
+  }, [patient]);
 
   if (loading) return <p className="p-6 opacity-70">Loading…</p>;
   if (!patient) return <p className="p-6 text-red-400">Patient not found.</p>;
@@ -544,19 +525,34 @@ const wholeDays = daysSupply !== null && Number.isInteger(daysSupply);
 const fixLow = daysSupply !== null ? Math.floor(daysSupply) * doseN * perDay : 0;
 const fixHigh = daysSupply !== null ? Math.ceil(daysSupply) * doseN * perDay : 0;
 const qwDoses = draft.frequency === "QW" && doseN > 0 && dispN > 0 ? dispN / doseN : null;
-const UNIT_WORDS: Record<string, string> = { tablet: "tablets", capsule: "capsules", liquid: "mL", cream: "g", ointment: "g", drops: "mL", inhaler: "inhalers", injection: "mL" };
-const unitWord = UNIT_WORDS[draft.form] ?? "";
+const unitWord = picked ? doseUnit(picked.name) : "";
 const isPen = (draft.rxDisplay ?? "").toLowerCase().includes("pen injector");
 const pens = isPen && dispN > 0 ? dispN / 3 : null;
+const allergyRuleMet =
+  !(allergies.length === 0 && !ackAllergy) &&
+  !(allergyHit && (!overrideReason || (overrideReason === "Other" && !overrideNote.trim())));
+const canSubmit = allergyRuleMet && !submitting;
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
       <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6">
         <Link
           href={`/patients/${id}`}
-          className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700"
         >
-          ← Back to chart
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-3.5 w-3.5"
+          >
+            <path d="M10.5 3.5L6 8l4.5 4.5" />
+          </svg>
+          Back to chart
         </Link>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight text-mist-900">
           New order
@@ -884,16 +880,18 @@ const pens = isPen && dispN > 0 ? dispN / 3 : null;
                   placeholder="e.g. 1 cap tid — or tap the helpers below"
                   onChange={(e) => applySig(e.target.value)}
                 />
-                <p className="mt-1.5 text-xs text-slate-500">
-                  Reads as:{" "}
-                  {[
-                    draft.doseQty,
-                    draft.form,
-                    draft.frequency === "PRN" ? `PRN ${draft.prnReason}`.trim() : draft.frequency,
-                  ]
-                    .filter(Boolean)
-                    .join(" ") || "—"}
-                </p>
+                {picked && (
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Reads as:{" "}
+                    {[
+                      draft.doseQty,
+                      draft.form,
+                      draft.frequency === "PRN" ? `PRN ${draft.prnReason}`.trim() : draft.frequency,
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || "—"}
+                  </p>
+                )}
                 {sigUnknown.length > 0 && (
                   <p className="mt-1 text-xs font-medium text-amber-700">
                     Didn&apos;t understand: {sigUnknown.join(", ")}
@@ -1171,9 +1169,9 @@ const pens = isPen && dispN > 0 ? dispN / 3 : null;
               )}
               <button
                 type="button"
-                disabled={submitting}
+                disabled={!canSubmit}
                 onClick={submitOrder}
-                className="w-full rounded-xl bg-mist-600 px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-mist-700 disabled:pointer-events-none disabled:opacity-50"
+                className="w-full rounded-xl bg-mist-600 px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-mist-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting ? "Placing order…" : "Submit order"}
               </button>

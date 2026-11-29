@@ -115,9 +115,21 @@ function EditPatientInner({
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
       <Link
         href="/"
-        className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700"
+        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 no-underline transition-colors hover:text-mist-700"
       >
-        ← Back to patients
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-3.5 w-3.5"
+        >
+          <path d="M10.5 3.5L6 8l4.5 4.5" />
+        </svg>
+        Back to patients
       </Link>
       <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6">
         <h1 className="mb-6 text-2xl font-semibold tracking-tight text-mist-900">

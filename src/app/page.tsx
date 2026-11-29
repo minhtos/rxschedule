@@ -78,6 +78,10 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [parsed, setParsed] = useState<Parsed>(EMPTY);
 
+  useEffect(() => {
+    document.title = "Patients — RxSchedule";
+  }, []);
+
   // On first load, pick up ?q= from the URL and run that search
   useEffect(() => {
     const initial = new URLSearchParams(window.location.search).get("q");
@@ -87,16 +91,21 @@ export default function Home() {
     }
   }, []);
 
+  const searchFor = (term: string) => {
+    setQuery(term);
+    setParsed(parseSmart(term));
+    setOffset(0);
+    const url = new URL(window.location.href);
+    if (term) url.searchParams.set("q", term);
+    else url.searchParams.delete("q");
+    window.history.replaceState(null, "", url);
+  };
+
   // Query-then-list: typing only updates the bar + preview (both local).
   // The server query fires once, on submit — Enter key or Search button.
   const runSearch = (e?: React.FormEvent) => {
     e?.preventDefault();
-    setParsed(parseSmart(query));
-    setOffset(0);
-    const url = new URL(window.location.href);
-    if (query) url.searchParams.set("q", query);
-    else url.searchParams.delete("q");
-    window.history.replaceState(null, "", url);
+    searchFor(query);
   };
 
   const clearSearch = () => {
