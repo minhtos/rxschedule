@@ -209,34 +209,59 @@ function parseSig(raw: string): SigParse {
 type ScdInfo = {
   rxcui: string;
   name: string;
+  tty: "SCD" | "SBD";
   combo: boolean;
   ingNames: string[];
   strengths: number[];
   perMl: number | null;
+  totalDose: number | null;
   formKey: string;
   er: boolean;
 };
 
-function parseScd(p: { rxcui: string; name: string }): ScdInfo {
+function parseScd(p: { rxcui: string; name: string; tty?: "SCD" | "SBD" }): ScdInfo {
   const name = p.name;
+  const tty: "SCD" | "SBD" = p.tty ?? (/\[[^\]]+\]\s*$/.test(name) ? "SBD" : "SCD");
   const lower = name.toLowerCase();
-  const combo = name.includes(" / ");
-  const ingNames = name.split(" / ").map((seg) => seg.split(/\d/)[0].trim()).filter(Boolean);
+  const withoutBrand = name.replace(/\s*\[[^\]]+\]\s*$/, "").trim();
+  const withoutLeadingVol = withoutBrand.replace(/^\d+(?:\.\d+)?\s*ML\s+/i, "");
+  const combo = withoutLeadingVol.includes(" / ");
+  const ingNames = withoutLeadingVol
+    .split(" / ")
+    .map((seg) => seg.split(/\d/)[0].trim())
+    .filter(Boolean);
   const perMlMatch = name.match(/(\d+(?:\.\d+)?)\s*MG\/ML/i);
   const perMl = perMlMatch ? Number(perMlMatch[1]) : null;
+  const volMatch = name.match(/^(\d+(?:\.\d+)?)\s*ML\b/i);
+  const totalDose =
+    volMatch && perMl != null
+      ? Math.round(Number(volMatch[1]) * perMl * 100) / 100
+      : null;
   const strengths: number[] = [];
   const hits = name.match(/\d+(?:\.\d+)?\s*(?:MG|MCG|G|%)(?![/A-Z])/gi) ?? [];
   for (const h of hits) strengths.push(Number(h.match(/[\d.]+/)?.[0]));
   let formKey = "tablet";
   if (lower.includes("capsule")) formKey = "capsule";
-  else if (lower.includes("suspension") || lower.includes("solution") || lower.includes("syrup")) formKey = "liquid";
+  else if (
+    lower.includes("injector") ||
+    lower.includes("syringe") ||
+    lower.includes("injection") ||
+    lower.includes("injectable")
+  )
+    formKey = "injection";
+  else if (
+    lower.includes("suspension") ||
+    lower.includes("solution") ||
+    lower.includes("syrup") ||
+    lower.includes("elixir")
+  )
+    formKey = "liquid";
   else if (lower.includes("cream")) formKey = "cream";
   else if (lower.includes("ointment")) formKey = "ointment";
   else if (lower.includes("inhaler") || lower.includes("aerosol")) formKey = "inhaler";
-  else if (lower.includes("injection") || lower.includes("injectable")) formKey = "injection";
   else if (lower.includes("ophthalmic")) formKey = "drops";
   const er = lower.includes("extended release") || /^\d+\s*hr\b/i.test(name);
-  return { rxcui: p.rxcui, name, combo, ingNames, strengths, perMl, formKey, er };
+  return { rxcui: p.rxcui, name, tty, combo, ingNames, strengths, perMl, totalDose, formKey, er };
 }
 
 function strengthMatches(info: ScdInfo, q: DrugQuery): boolean {
@@ -248,31 +273,74 @@ function strengthMatches(info: ScdInfo, q: DrugQuery): boolean {
   }
   if (q.strength != null) {
     if (info.strengths[0] === q.strength) return true;
+    if (info.combo && info.strengths.includes(q.strength)) return true;
+    if (info.totalDose != null && Math.abs(info.totalDose - q.strength) < 0.01) return true;
     if (info.perMl != null) return info.perMl === q.strength || info.perMl * 5 === q.strength;
     return false;
   }
   return true;
 }
 
-const FORM_ORDER: Record<string, number> = { tablet: 0, capsule: 1, liquid: 2, cream: 3, ointment: 3, drops: 4, inhaler: 5, injection: 6 };
+const FORM_ORDER: Record<string, number> = {
+  tablet: 0,
+  capsule: 1,
+  injection: 2,
+  inhaler: 3,
+  drops: 4,
+  cream: 5,
+  ointment: 5,
+  liquid: 6,
+};
 
-function filterProducts(products: { rxcui: string; name: string }[], q: DrugQuery) {
+function isPenProduct(name: string): boolean {
+  return /auto-injector|pen injector|prefilled syringe/i.test(name);
+}
+
+function isPowderOrRareSolution(name: string): boolean {
+  return /\b(powder|granules|suspension|solution|elixir|syrup|paste|suspension)\b/i.test(name);
+}
+
+function filterProducts(
+  products: { rxcui: string; name: string; tty?: "SCD" | "SBD" }[],
+  q: DrugQuery
+) {
   const all = products.map(parseScd);
-  const words = q.drugText.split(/\s+/).filter(Boolean);
-  const pairHitsCombo =
-    q.pair != null && all.some((i) => i.combo && i.strengths[0] === q.pair![0] && i.strengths[1] === q.pair![1]);
-  const comboIntent =
-    pairHitsCombo ||
-    (words.length > 1 && all.some((i) => i.combo && i.ingNames.slice(1).some((n) => n.toLowerCase().startsWith(words[words.length - 1]))));
-  const keep = (i: ScdInfo) => strengthMatches(i, q) && (!q.form || i.formKey === q.form);
+  const keep = (i: ScdInfo) =>
+    strengthMatches(i, q) && (!q.form || i.formKey === q.form);
+
+  const formRank = (i: ScdInfo): number => {
+    if (i.formKey === "tablet") return 0;
+    if (i.formKey === "capsule") return 1;
+    if (isPenProduct(i.name)) return 2;
+    if (i.formKey === "injection") return 3;
+    if (isPowderOrRareSolution(i.name)) return 7;
+    return FORM_ORDER[i.formKey] ?? 6;
+  };
+
   const sortFn = (a: ScdInfo, b: ScdInfo) =>
-    (FORM_ORDER[a.formKey] ?? 9) - (FORM_ORDER[b.formKey] ?? 9) ||
+    // Generics (SCD) strictly above brands (SBD)
+    (a.tty === "SCD" ? 0 : 1) - (b.tty === "SCD" ? 0 : 1) ||
+    formRank(a) - formRank(b) ||
     Number(a.er) - Number(b.er) ||
-    (a.strengths[0] ?? 0) - (b.strengths[0] ?? 0);
-  const singles = all.filter((i) => !i.combo && keep(i)).sort(sortFn);
-  const combos = all.filter((i) => i.combo && keep(i)).sort(sortFn);
-  const available = [...new Set(all.filter((i) => !i.combo && i.strengths.length).map((i) => i.strengths[0]))].sort((a, b) => a - b);
-  return { singles, combos, comboIntent, available };
+    (a.strengths[0] ?? a.totalDose ?? 0) - (b.strengths[0] ?? b.totalDose ?? 0);
+
+  const allSingles = all.filter((i) => !i.combo && keep(i)).sort(sortFn);
+  const allCombos = all.filter((i) => i.combo && keep(i)).sort(sortFn);
+
+  // Cap total displayed results to 12 while keeping combinations visible at the bottom
+  const MAX_TOTAL = 12;
+  const comboReserve = allCombos.length > 0 ? Math.min(allCombos.length, 4) : 0;
+  const singles = allSingles.slice(0, MAX_TOTAL - comboReserve);
+  const combos = allCombos.slice(0, MAX_TOTAL - singles.length);
+
+  const available = [
+    ...new Set(
+      all
+        .filter((i) => !i.combo && (i.strengths.length > 0 || i.totalDose != null))
+        .map((i) => i.strengths[0] ?? i.totalDose!)
+    ),
+  ].sort((a, b) => a - b);
+  return { singles, combos, available };
 }
 
 function isNkdaA(a: any): boolean {
@@ -331,21 +399,24 @@ const [listOpen, setListOpen] = useState(false);
 const parsed = parseDrugQuery(query);
 
 useEffect(() => {
+  const trimmed = query.trim().toLowerCase();
   const drugText = parseDrugQuery(query).drugText;
-  if (picked || drugText.length < 3 || drugText === rxFor) return;
+  if (picked || drugText.length < 3 || trimmed === rxFor) return;
   let cancelled = false;
   const t = setTimeout(() => {
-    fetch(`/api/rxnorm?q=${encodeURIComponent(drugText)}`)
+    fetch(
+      `/api/rxnorm?q=${encodeURIComponent(drugText)}&full=${encodeURIComponent(trimmed)}`
+    )
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
         setRx(data);
-        setRxFor(drugText);
+        setRxFor(trimmed);
       })
       .catch(() => {
         if (!cancelled) {
-          setRx({ unavailable: true, ingredients: [], products: [] });
-          setRxFor(drugText);
+          setRx({ unavailable: true, ingredients: [], products: [], brandIntent: false });
+          setRxFor(trimmed);
         }
       });
   }, 300);
@@ -474,7 +545,7 @@ const submitOrder = async () => {
 
 const filtered = rx?.products
   ? filterProducts(rx.products, parsed)
-  : { singles: [] as ScdInfo[], combos: [] as ScdInfo[], comboIntent: false, available: [] as number[] };
+  : { singles: [] as ScdInfo[], combos: [] as ScdInfo[], available: [] as number[] };
 
 const distinctIngs = (rx?.ingredients ?? []).filter(
   (ing: any, idx: number, arr: any[]) =>
@@ -633,13 +704,13 @@ const canSubmit = allergyRuleMet && !submitting;
                     {parsed.form && ` · Form: ${parsed.form}`}
                   </p>
                 )}
-                {listOpen && !picked && rx && rxFor === parsed.drugText && (
+                {listOpen && !picked && rx && rxFor === query.trim().toLowerCase() && (
                   <div className="absolute z-10 mt-1.5 max-h-80 w-full overflow-auto rounded-lg border border-slate-200 bg-white text-slate-900 shadow-lg ring-1 ring-slate-900/5">
                     {rx.unavailable ? (
                       <p className="px-3.5 py-2.5 text-sm text-slate-600">
                         RxNorm unavailable — keep typing to use free text.
                       </p>
-                    ) : distinctIngs.length > 1 ? (
+                    ) : filtered.singles.length === 0 && filtered.combos.length === 0 && distinctIngs.length > 1 ? (
                       <>
                         <p className="border-b border-slate-100 bg-mist-50/70 px-3.5 py-2 text-xs font-medium text-slate-600">
                           More than one drug matches — pick the drug first:
@@ -657,11 +728,11 @@ const canSubmit = allergyRuleMet && !submitting;
                       </>
                     ) : filtered.singles.length === 0 && filtered.combos.length === 0 ? (
                       <p className="px-3.5 py-2.5 text-sm text-slate-600">
-                        {distinctIngs.length === 0 ? (
+                        {filtered.available.length === 0 ? (
                           <>No drug matches &quot;{parsed.drugText}&quot; — keep typing, or try the full drug name.</>
                         ) : (
                           <>
-                            No {distinctIngs[0]?.name ?? "drug"} products match that strength.
+                            No {parsed.drugText} products match that strength.
                             {filtered.available.length > 0 && (
                               <> Available strengths: {filtered.available.join(", ")}</>
                             )}
@@ -670,21 +741,13 @@ const canSubmit = allergyRuleMet && !submitting;
                       </p>
                     ) : (
                       <>
-                        {(filtered.comboIntent ? filtered.combos : filtered.singles).slice(0, 10).map(rowBtn)}
-                        {!filtered.comboIntent && filtered.combos.length > 0 && (
+                        {filtered.singles.map(rowBtn)}
+                        {filtered.combos.length > 0 && (
                           <>
                             <p className="border-t border-slate-100 bg-mist-50/60 px-3.5 py-1.5 text-xs font-medium text-slate-500">
-                              Combination products — another option
+                              Combination products
                             </p>
-                            {filtered.combos.slice(0, 5).map(rowBtn)}
-                          </>
-                        )}
-                        {filtered.comboIntent && filtered.singles.length > 0 && (
-                          <>
-                            <p className="border-t border-slate-100 bg-mist-50/60 px-3.5 py-1.5 text-xs font-medium text-slate-500">
-                              Single-ingredient
-                            </p>
-                            {filtered.singles.slice(0, 5).map(rowBtn)}
+                            {filtered.combos.map(rowBtn)}
                           </>
                         )}
                       </>
