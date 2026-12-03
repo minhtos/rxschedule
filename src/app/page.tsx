@@ -185,12 +185,9 @@ export default function Home() {
             Search the patient directory or register a new patient
           </p>
         </div>
-        <Link
-          href="/patients/new"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-mist-600 px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-mist-700"
-        >
-          + New patient
-        </Link>
+        <span className="inline-flex cursor-not-allowed items-center rounded-lg border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs font-medium text-slate-500">
+          New patient disabled in demo
+        </span>
       </div>
 
       <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 print:border-0 print:shadow-none">
@@ -248,8 +245,7 @@ export default function Home() {
                   <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <th className="py-3 pl-2 pr-4">Name</th>
                     <th className="py-3 pr-4">Gender</th>
-                    <th className="py-3 pr-4">Date of birth</th>
-                    <th className="py-3 pr-2 text-right"></th>
+                    <th className="py-3 pr-2">Date of birth</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -291,16 +287,8 @@ export default function Home() {
                         <td className="py-3.5 pr-4 text-sm capitalize text-slate-600">
                           {p.gender ?? "—"}
                         </td>
-                        <td className="py-3.5 pr-4 text-sm tabular-nums text-slate-700">
+                        <td className="py-3.5 pr-2 text-sm tabular-nums text-slate-700">
                           {displayDob(p.birthDate)}
-                        </td>
-                        <td className="py-3.5 pl-4 pr-2 text-right">
-                          <Link
-                            href={`/patients/${p.id}/edit`}
-                            className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 no-underline shadow-2xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
-                          >
-                            Edit
-                          </Link>
                         </td>
                       </tr>
                     );

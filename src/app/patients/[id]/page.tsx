@@ -560,12 +560,6 @@ const tiles = [
             >
               New order
             </a>
-            <Link
-              href={`/patients/${id}/edit`}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 no-underline shadow-xs transition-colors hover:border-mist-300 hover:bg-mist-50 hover:text-mist-900"
-            >
-              Edit
-            </Link>
           </div>
         </div>
         {realAllergies.length > 0 && (

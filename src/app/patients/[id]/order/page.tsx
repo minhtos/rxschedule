@@ -365,6 +365,7 @@ useEffect(() => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [botField, setBotField] = useState("");
   
 useEffect(() => {
   setOverrideReason("");
@@ -417,6 +418,7 @@ useEffect(() => {
 };
 
 const submitOrder = async () => {
+  if (botField.trim().length > 0) return;
   setSubmitError("");
   if (allergyHit && !overrideReason) { setSubmitError("This drug matches a documented allergy. Choose an override reason in the alert, or change the drug."); return; }
   if (allergyHit && overrideReason === "Other" && !overrideNote.trim()) { setSubmitError("Type the override reason, or pick one of the listed reasons."); return; }
@@ -461,6 +463,7 @@ const submitOrder = async () => {
   setSubmitError("");
   setSubmitted(false);
   setShowPayload(false);
+  setBotField("");
 };
 
   const toggleTime = (t: string) =>
@@ -1217,6 +1220,16 @@ const canSubmit = allergyRuleMet && !submitting;
             </div>
           ) : (
             <div>
+              <input
+                type="text"
+                name="website"
+                value={botField}
+                onChange={(e) => setBotField(e.target.value)}
+                aria-hidden="true"
+                tabIndex={-1}
+                autoComplete="off"
+                className="sr-only"
+              />
               {allergies.length === 0 && (
                 <label className="mb-3 flex cursor-pointer items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-xs text-amber-950">
                   <input
