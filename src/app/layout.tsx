@@ -8,8 +8,24 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "rxschedule",
-  description: "Provider medication ordering with plain-language patient schedules",
+  metadataBase: new URL("https://rxschedule-two.vercel.app"),
+  title: "RxSchedule",
+  description:
+    "Provider medication ordering that translates FHIR MedicationRequests into plain-language daily schedules.",
+  openGraph: {
+    title: "RxSchedule — FHIR R4 Medication Ordering & Patient Schedules",
+    description:
+      "Provider medication ordering that translates FHIR MedicationRequests into plain-language daily schedules.",
+    url: "https://rxschedule-two.vercel.app",
+    siteName: "RxSchedule",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "RxSchedule — FHIR R4 Medication Ordering & Patient Schedules",
+    description:
+      "Provider medication ordering that translates FHIR MedicationRequests into plain-language daily schedules.",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
