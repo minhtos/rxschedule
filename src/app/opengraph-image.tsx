@@ -1,6 +1,5 @@
 import { ImageResponse } from "next/og";
 
-export const runtime = "edge";
 export const alt =
   "RxSchedule — FHIR R4 Medication Ordering & Patient Schedules";
 export const size = { width: 1200, height: 630 };
